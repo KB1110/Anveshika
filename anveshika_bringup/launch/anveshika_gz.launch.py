@@ -1,15 +1,17 @@
 import os
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription
 from launch_ros.actions import Node
-from launch.substitutions import Command, LaunchConfiguration
+from launch.substitutions import Command, LaunchConfiguration, PythonExpression
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
-from launch.conditions import IfCondition, UnlessCondition
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
     use_rviz = LaunchConfiguration('use_rviz')
+    headless = LaunchConfiguration('headless')
 
     description_pkg = 'anveshika_description'
     bringup_pkg = 'anveshika_bringup'
@@ -17,18 +19,16 @@ def generate_launch_description():
     world = "default.sdf"
     camera_name = "realsense_d435i"
     
-    os.environ['GZ_SIM_RESOURCE_PATH'] = FindPackageShare(package=description_pkg).find(description_pkg)
+    # Gazebo resolves model://anveshika_description/... relative to the parent of the package share
+    gz_resource_path = AppendEnvironmentVariable(
+        'GZ_SIM_RESOURCE_PATH',
+        os.path.dirname(FindPackageShare(package=description_pkg).find(description_pkg))
+    )
     
     urdf_file_path = os.path.join(
         FindPackageShare(package=description_pkg).find(description_pkg),
         'urdf',
-        'anveshika.urdf'
-    )
-    
-    sdf_file_path = os.path.join(
-        FindPackageShare(package=description_pkg).find(description_pkg),
-        'urdf',
-        'model.sdf'
+        'anveshika.urdf.xacro'
     )
 
     gazebo_launch_file_path = os.path.join(
@@ -49,13 +49,16 @@ def generate_launch_description():
         'anveshika_gz_bridge.yaml'
     )
 
-    robot_description_config = Command(['xacro ', urdf_file_path])
+    robot_description_config = ParameterValue(Command(['xacro ', urdf_file_path]), value_type=str)
+
+    # Server only, rendering sensors offscreen, when headless
+    gz_mode = PythonExpression(["'-s --headless-rendering ' if '", headless, "'.lower() == 'true' else ''"])
 
     gazebo_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             gazebo_launch_file_path
         ),
-        launch_arguments={'gz_args': ['-r -v4 ', world, " --physics-engine gz-physics-bullet-featherstone-plugin"], 
+        launch_arguments={'gz_args': [gz_mode, '-r -v4 ', world, " --physics-engine gz-physics-bullet-featherstone-plugin"], 
         'on_exit_shutdown': 'true'}.items()
     )
 
@@ -63,8 +66,8 @@ def generate_launch_description():
         package='ros_gz_sim',
         executable='create',
         arguments=[
-            '-file',
-            sdf_file_path,
+            '-topic', 'robot_description',
+            '-name', 'anveshika',
             '-x', "0.0",
             '-y', "0.0",
             '-z', '0.0'
@@ -139,6 +142,12 @@ def generate_launch_description():
                                         description='Uses rviz2 if true'
                                         ))
     
+    ld.add_action(DeclareLaunchArgument(name = 'headless',
+                                        default_value='false',
+                                        description='Runs Gazebo without its GUI if true'
+                                        ))
+
+    ld.add_action(gz_resource_path)
     ld.add_action(robot_publisher_node)
     ld.add_action(gazebo_launch)
     ld.add_action(gazebo_spawn_entity)

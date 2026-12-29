@@ -7,6 +7,7 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(message_filters REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
@@ -28,6 +29,7 @@ add_executable(anveshika_slam
 
 ament_target_dependencies(anveshika_slam
     rclcpp
+    message_filters
     sensor_msgs
     nav_msgs
     geometry_msgs
