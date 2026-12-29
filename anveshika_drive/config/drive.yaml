@@ -22,6 +22,15 @@ drive:
 
     cmd_vel_timeout: 0.5        # stop if no command arrives for this long [s]
 
+    # Slow down and stop before no-go ground on terrain/cost, whoever is driving. Without a
+    # terrain map (2D SLAM, or no SLAM) it does nothing. It can be switched while driving:
+    #   ros2 param set /drive safety_stop false
+    safety_stop: true
+    safety_margin: 0.25         # distance to keep from no-go ground [m]
+    terrain_timeout: 2.0        # also stop if the terrain map stops coming for this long [s]
+    footprint_length: 0.70      # rectangle around the wheels [m]
+    footprint_width: 0.47       # [m]
+
     odom_frame: odom
     base_frame: base_footprint
     publish_tf: true            # turn off if another node publishes odom -> base_footprint
