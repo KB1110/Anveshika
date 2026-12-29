@@ -1,0 +1,124 @@
+Give the bullet-featherstone engine soft tyres and realistic sliding.
+
+- Sliding contacts lose grip in all directions, as they do in reality. Without
+  this the rover cannot skid-steer: Bullet corrects each friction direction in
+  proportion to that direction's effective mass, so a sliding wheel spends nearly
+  all of its grip on resisting sideways motion.
+- <surface><contact><ode><kp> and <kd> set how soft a body is; the engine ignores
+  them otherwise. With rigid wheels the free rocker arms start to hop on slopes
+  above about 40 degrees, and the rover tips over.
+
+diff --git a/bullet-featherstone/src/Base.cc b/bullet-featherstone/src/Base.cc
+index e9df386..4d6f247 100644
+--- a/bullet-featherstone/src/Base.cc
++++ b/bullet-featherstone/src/Base.cc
+@@ -42,6 +42,59 @@ namespace gz {
+ namespace physics {
+ namespace bullet_featherstone {
+ 
++/// \brief Adds soft tyres, and friction that opposes the slip.
++/// Bullet scales each friction direction's correction by that direction's own
++/// effective mass, so a sliding contact's friction does not oppose the slip.
++/// Give both directions of a contact the same (smaller) effective mass instead.
++class ContactSolver : public btMultiBodyConstraintSolver
++{
++  /// \brief A soft body (such as a tyre) sets the stiffness and damping of its
++  /// contacts. Bullet would add the other body's damping, which is huge for meshes.
++  private: static void UseSofterBody(btPersistentManifold &_manifold)
++  {
++    const auto *soft = _manifold.getBody0();
++    if (_manifold.getBody1()->getContactStiffness() <
++        soft->getContactStiffness())
++    {
++      soft = _manifold.getBody1();
++    }
++    if (soft->getContactStiffness() >= btScalar(1e12))
++      return;
++    for (int i = 0; i < _manifold.getNumContacts(); ++i)
++    {
++      auto &point = _manifold.getContactPoint(i);
++      point.m_contactPointFlags |= BT_CONTACT_FLAG_CONTACT_STIFFNESS_DAMPING;
++      point.m_combinedContactStiffness1 = soft->getContactStiffness();
++      point.m_combinedContactDamping1 = soft->getContactDamping();
++    }
++  }
++
++  protected: void convertContacts(btPersistentManifold **_manifolds,
++      int _count, const btContactSolverInfo &_info) override
++  {
++    for (int i = 0; i < _count; ++i)
++      UseSofterBody(*_manifolds[i]);
++    btMultiBodyConstraintSolver::convertContacts(_manifolds, _count, _info);
++    auto &rows = this->m_multiBodyFrictionContactConstraints;
++    for (int i = 0; i + 1 < rows.size(); i += 2)
++    {
++      if (rows[i].m_frictionIndex != rows[i + 1].m_frictionIndex)
++        continue;
++      const btScalar mass =
++        btMin(rows[i].m_jacDiagABInv, rows[i + 1].m_jacDiagABInv);
++      for (int j = i; j < i + 2; ++j)
++      {
++        if (rows[j].m_jacDiagABInv <= btScalar(0))
++          continue;
++        const btScalar scale = mass / rows[j].m_jacDiagABInv;
++        rows[j].m_jacDiagABInv *= scale;
++        rows[j].m_rhs *= scale;
++        rows[j].m_cfm *= scale;
++      }
++    }
++  }
++};
++
+ /////////////////////////////////////////////////
+ bool GzCollisionFilterCallback::needBroadphaseCollision(
+     btBroadphaseProxy *_proxy0, btBroadphaseProxy *_proxy1) const
+@@ -126,7 +179,7 @@ WorldInfo::WorldInfo(std::string name_)
+   this->dispatcher =
+     std::make_unique<GzCollisionDispatcher>(collisionConfiguration.get());
+   this->broadphase = std::make_unique<btDbvtBroadphase>();
+-  this->solver = std::make_unique<btMultiBodyConstraintSolver>();
++  this->solver = std::make_unique<ContactSolver>();
+   this->world = std::make_unique<btMultiBodyDynamicsWorld>(
+     dispatcher.get(), broadphase.get(), solver.get(),
+     collisionConfiguration.get());
+diff --git a/bullet-featherstone/src/SDFFeatures.cc b/bullet-featherstone/src/SDFFeatures.cc
+index 71e5738..2921755 100644
+--- a/bullet-featherstone/src/SDFFeatures.cc
++++ b/bullet-featherstone/src/SDFFeatures.cc
+@@ -1269,6 +1269,8 @@ bool SDFFeatures::AddSdfCollision(
+   double rollingFriction = 0.0;
+   uint16_t collideBitmask = std::numeric_limits<uint16_t>::max();
+   std::optional<uint16_t> categoryBitmask;
++  std::optional<double> contactStiffness;
++  double contactDamping = 0.0;
+   if (const auto *surface = _collision.Surface())
+   {
+     if (const auto *friction = surface->Friction())
+@@ -1315,6 +1317,13 @@ bool SDFFeatures::AddSdfCollision(
+         {
+           categoryBitmask = static_cast<uint16_t>(bitmask->Get<uint32_t>());
+         }
++        if (const auto ode = contact->FindElement("ode"))
++        {
++          if (const auto kp = ode->FindElement("kp"))
++            contactStiffness = kp->Get<double>();
++          if (const auto kd = ode->FindElement("kd"))
++            contactDamping = kd->Get<double>();
++        }
+       }
+     }
+   }
+@@ -1370,6 +1379,13 @@ bool SDFFeatures::AddSdfCollision(
+         const btScalar kd = btScalar(1e14);
+         linkInfo->collider->setContactStiffnessAndDamping(kp, kd);
+       }
++      // Larger values (the SDF default is 1e12) mean rigid, as without them
++      if (contactStiffness && *contactStiffness < 1e12)
++      {
++        linkInfo->collider->setContactStiffnessAndDamping(
++          static_cast<btScalar>(*contactStiffness),
++          static_cast<btScalar>(contactDamping));
++      }
+     }
+     else if (linkInfo->shape)
+     {
