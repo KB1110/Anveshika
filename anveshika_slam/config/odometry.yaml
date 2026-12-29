@@ -1,0 +1,55 @@
+# Visual odometry: tracks the ground's texture in the colour image, using the depth image
+# that is aligned to it. Quiet when it is lost, so the filter carries on with the wheels
+visual_odometry:
+  ros__parameters:
+    frame_id: base_footprint
+    odom_frame_id: visual_odom
+    publish_tf: false
+    publish_null_when_lost: false
+    approx_sync: false            # the two images carry the same time stamp
+    # Reliable delivery. Otherwise most images are lost: they are sent in many pieces, and
+    # losing one piece loses the image
+    qos: 1
+    qos_camera_info: 1
+    wait_for_transform: 0.2
+    guess_frame_id: odom          # start each match from where the wheels say it moved
+    Odom/ResetCountdown: "1"      # when lost, start again at once
+    Vis/MaxDepth: "0"             # no limit; the nose points at far ground on a crest
+    Vis/MaxFeatures: "500"        # as accurate here as the default 1000, and a third faster
+    Vis/MinInliers: "15"
+
+# Drops jumps in the camera's odometry
+visual_odom_gate:
+  ros__parameters:
+    max_speed: 0.7                # [m/s]; keep it above max_wheel_speed in drive.yaml
+
+# Blends the wheels, the camera and the IMU into one 3D motion estimate, odometry/filtered,
+# which Cartographer uses as its first guess of each movement
+odometry_filter:
+  ros__parameters:
+    frequency: 30.0
+    sensor_timeout: 0.2
+    two_d_mode: false
+    publish_tf: false             # drive_node publishes odom -> base_footprint
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+
+    # Each list: x, y, z, roll, pitch, yaw, then their speeds, then x, y, z acceleration
+    odom0: odom                   # wheels: forward and sideways speed
+    odom0_config: [false, false, false, false, false, false,
+                   true,  true,  false, false, false, false,
+                   false, false, false]
+    # Ignore the wheels while they disagree with everything else, as when they slip
+    odom0_twist_rejection_threshold: 3.0
+
+    odom1: visual_odom            # camera: speed in all three directions
+    odom1_config: [false, false, false, false, false, false,
+                   true,  true,  true,  false, false, false,
+                   false, false, false]
+
+    imu0: imu                     # tilt, and turning in all three directions
+    imu0_config: [false, false, false, true,  true,  false,
+                  false, false, false, true,  true,  true,
+                  false, false, false]
