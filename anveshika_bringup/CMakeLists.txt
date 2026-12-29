@@ -9,8 +9,13 @@ endif()
 find_package(ament_cmake REQUIRED)
 
 install(
-  DIRECTORY launch rviz params
+  DIRECTORY launch rviz params worlds
   DESTINATION share/${PROJECT_NAME}/
+)
+
+install(
+  PROGRAMS scripts/imu_orientation_noise.py
+  DESTINATION lib/${PROJECT_NAME}
 )
 
 ament_package()

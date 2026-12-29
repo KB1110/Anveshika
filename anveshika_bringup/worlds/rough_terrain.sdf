@@ -1,0 +1,69 @@
+<?xml version="1.0" ?>
+<!-- Hills, bumps, rocks and ditches; the mesh comes from make_rough_terrain.py -->
+<sdf version="1.9">
+  <world name="default">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="terrain">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <mesh>
+              <uri>model://anveshika_bringup/worlds/rough_terrain.obj</uri>
+            </mesh>
+          </geometry>
+          <surface>
+            <friction>
+              <!-- Grip of dirt. Above about 0.85, skid-turning folds the rocker suspension
+                   and tips the rover over -->
+              <bullet>
+                <friction>0.7</friction>
+                <friction2>0.7</friction2>
+              </bullet>
+              <!-- Otherwise the rover's wheels cannot be steered in place -->
+              <torsional>
+                <coefficient>0.0</coefficient>
+              </torsional>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <mesh>
+              <uri>model://anveshika_bringup/worlds/rough_terrain.obj</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <pbr>
+              <metal>
+                <albedo_map>model://anveshika_bringup/worlds/rough_terrain.jpg</albedo_map>
+                <metalness>0.0</metalness>
+                <roughness>1.0</roughness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

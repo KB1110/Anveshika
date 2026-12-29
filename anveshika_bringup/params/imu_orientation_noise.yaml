@@ -1,0 +1,10 @@
+# Orientation error of the simulated BNO055 body IMU
+imu_orientation_noise:
+  ros__parameters:
+    heading_stddev_deg: 2.5     # datasheet heading accuracy, fully calibrated
+    tilt_stddev_deg: 0.5        # roll and pitch; assumed, not in the datasheet
+    correlation_time: 60.0      # how slowly the error drifts [s]; assumed
+    # Reported as covariances only; the noise itself is set in imu.xacro
+    accel_stddev: 0.0116        # [m/s^2]
+    gyro_stddev: 0.00138        # [rad/s]
+    seed: -1                    # set to 0 or more for a repeatable run

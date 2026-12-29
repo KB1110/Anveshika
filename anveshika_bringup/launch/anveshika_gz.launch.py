@@ -1,14 +1,43 @@
 import os
+import launch.logging
 from launch import LaunchDescription
 from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription
 from launch_ros.actions import Node
-from launch.substitutions import Command, LaunchConfiguration, PythonExpression
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 
+def hide_magnetometer_location_warning():
+    """
+    Drop one harmless Gazebo warning, which otherwise repeats for every magnetometer reading.
+
+    The world has no geographic location on purpose, so Gazebo uses the world's own magnetic field.
+    """
+    def keep(record):
+        message = record.getMessage()
+        return not ('Magnetometer' in message and 'Spherical coordinates not set' in message)
+
+    config = launch.logging.launch_config
+    for handler in (config.get_screen_handler(), config.get_log_file_handler()):
+        handler.addFilter(keep)
+
+
+def physics_engine():
+    """Return the engine with fixed contacts from docker/Dockerfile if installed, else the stock one."""
+    fixed = 'libanveshika-bullet-featherstone-plugin.so'
+    for path in os.environ.get('GZ_SIM_PHYSICS_ENGINE_PATH', '').split(':'):
+        if os.path.isfile(os.path.join(path, fixed)):
+            return fixed
+    launch.logging.get_logger('anveshika_gz').warning(
+        'Using the stock physics engine: hard tyres, and hardly any turning in differential mode')
+    return 'gz-physics-bullet-featherstone-plugin'
+
+
 def generate_launch_description():
+    hide_magnetometer_location_warning()
+
     use_sim_time = LaunchConfiguration('use_sim_time')
     use_rviz = LaunchConfiguration('use_rviz')
     headless = LaunchConfiguration('headless')
@@ -16,13 +45,16 @@ def generate_launch_description():
     description_pkg = 'anveshika_description'
     bringup_pkg = 'anveshika_bringup'
     
-    world = "default.sdf"
-    camera_name = "realsense_d435i"
+    world = PathJoinSubstitution([
+        FindPackageShare(bringup_pkg), 'worlds', LaunchConfiguration('world')
+    ])
     
-    # Gazebo resolves model://anveshika_description/... relative to the parent of the package share
+    # Gazebo resolves model://<package>/... relative to the parent of the package share
     gz_resource_path = AppendEnvironmentVariable(
         'GZ_SIM_RESOURCE_PATH',
-        os.path.dirname(FindPackageShare(package=description_pkg).find(description_pkg))
+        os.pathsep.join(
+            os.path.dirname(FindPackageShare(package=pkg).find(pkg))
+            for pkg in (description_pkg, bringup_pkg))
     )
     
     urdf_file_path = os.path.join(
@@ -58,7 +90,7 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             gazebo_launch_file_path
         ),
-        launch_arguments={'gz_args': [gz_mode, '-r -v4 ', world, " --physics-engine gz-physics-bullet-featherstone-plugin"], 
+        launch_arguments={'gz_args': [gz_mode, '-r -v4 ', world, ' --physics-engine ', physics_engine()], 
         'on_exit_shutdown': 'true'}.items()
     )
 
@@ -86,31 +118,27 @@ def generate_launch_description():
         output='screen',
     )
 
-    realsense_color_image_bridge = Node(
-        package='ros_gz_image',
-        executable='image_bridge',
-        arguments=[f'{camera_name}/color/image', f'{camera_name}/color/image'],
+    imu_orientation_noise = Node(
+        package=bringup_pkg,
+        executable='imu_orientation_noise.py',
+        name='imu_orientation_noise',
+        parameters=[os.path.join(
+            FindPackageShare(package=bringup_pkg).find(bringup_pkg),
+            'params',
+            'imu_orientation_noise.yaml'
+        )],
         output='screen',
     )
-    
-    realsense_depth_image_bridge = Node(
-        package='ros_gz_image',
-        executable='image_bridge',
-        arguments=[f'{camera_name}/depth/depth_image', f'{camera_name}/depth/depth_image'],
-        output='screen',
-    )
-    
-    realsense_infra_1_image_bridge = Node(
-        package='ros_gz_image',
-        executable='image_bridge',
-        arguments=[f'{camera_name}/infra_1/image', f'{camera_name}/infra_1/image'],
-        output='screen',
-    )
-    
-    realsense_infra_2_image_bridge = Node(
-        package='ros_gz_image',
-        executable='image_bridge',
-        arguments=[f'{camera_name}/infra_2/image', f'{camera_name}/infra_2/image'],
+
+    drive = Node(
+        package='anveshika_drive',
+        executable='drive_node',
+        name='drive',
+        parameters=[os.path.join(
+            FindPackageShare(package='anveshika_drive').find('anveshika_drive'),
+            'config',
+            'drive.yaml'
+        )],
         output='screen',
     )
 
@@ -142,6 +170,10 @@ def generate_launch_description():
                                         description='Uses rviz2 if true'
                                         ))
     
+    ld.add_action(DeclareLaunchArgument(name = 'world',
+                                        default_value='flat.sdf',
+                                        description='World file in anveshika_bringup/worlds: flat.sdf, arena.sdf or rough_terrain.sdf'
+                                        ))
     ld.add_action(DeclareLaunchArgument(name = 'headless',
                                         default_value='false',
                                         description='Runs Gazebo without its GUI if true'
@@ -152,10 +184,8 @@ def generate_launch_description():
     ld.add_action(gazebo_launch)
     ld.add_action(gazebo_spawn_entity)
     ld.add_action(start_gazebo_ros_bridge)
-    ld.add_action(realsense_color_image_bridge)
-    ld.add_action(realsense_depth_image_bridge)
-    ld.add_action(realsense_infra_1_image_bridge)
-    ld.add_action(realsense_infra_2_image_bridge)
+    ld.add_action(imu_orientation_noise)
+    ld.add_action(drive)
     ld.add_action(rviz2_node)
         
     return ld

@@ -21,6 +21,21 @@
   gz_type_name: "gz.msgs.Model"
   direction: GZ_TO_ROS
 
+# gz topic published by body magnetometer
+- ros_topic_name: "imu/mag"
+  gz_topic_name: "imu/mag"
+  ros_type_name: "sensor_msgs/msg/MagneticField"
+  gz_type_name: "gz.msgs.Magnetometer"
+  direction: GZ_TO_ROS
+
+# gz topic published by body IMU
+# imu_orientation_noise.py turns this into the "imu" topic
+- ros_topic_name: "imu/sim_raw"
+  gz_topic_name: "imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "gz.msgs.IMU"
+  direction: GZ_TO_ROS
+
 # gz topic published by Realsense IMU
 - ros_topic_name: "realsense_d435i/imu"
   gz_topic_name: "realsense_d435i/imu"
@@ -28,12 +43,39 @@
   gz_type_name: "gz.msgs.IMU"
   direction: GZ_TO_ROS
 
+# Camera topics are lazy: Gazebo only renders a camera while something subscribes to it
+- ros_topic_name: "realsense_d435i/color/image"
+  gz_topic_name: "realsense_d435i/color/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
+- ros_topic_name: "realsense_d435i/depth/depth_image"
+  gz_topic_name: "realsense_d435i/depth/depth_image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
+- ros_topic_name: "realsense_d435i/infra_1/image"
+  gz_topic_name: "realsense_d435i/infra_1/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
+- ros_topic_name: "realsense_d435i/infra_2/image"
+  gz_topic_name: "realsense_d435i/infra_2/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
+
 # gz topic published by Realsense Color Info
 - ros_topic_name: "realsense_d435i/color/camera_info"
   gz_topic_name: "realsense_d435i/color/camera_info"
   ros_type_name: "sensor_msgs/msg/CameraInfo"
   gz_type_name: "gz.msgs.CameraInfo"
   direction: GZ_TO_ROS
+  lazy: true
 
 # gz topic published by Realsense Depth Info
 - ros_topic_name: "realsense_d435i/depth/camera_info"
@@ -41,6 +83,7 @@
   ros_type_name: "sensor_msgs/msg/CameraInfo"
   gz_type_name: "gz.msgs.CameraInfo"
   direction: GZ_TO_ROS
+  lazy: true
 
 # gz topic published by Realsense Depth Pointcloud
 - ros_topic_name: "realsense_d435i/depth/depth_image/points"
@@ -48,6 +91,7 @@
   ros_type_name: "sensor_msgs/msg/PointCloud2"
   gz_type_name: "gz.msgs.PointCloudPacked"
   direction: GZ_TO_ROS
+  lazy: true
 
 # gz topic published by Realsense Infra_1 Info
 - ros_topic_name: "realsense_d435i/infra_1/camera_info"
@@ -55,6 +99,7 @@
   ros_type_name: "sensor_msgs/msg/CameraInfo"
   gz_type_name: "gz.msgs.CameraInfo"
   direction: GZ_TO_ROS
+  lazy: true
   
 # gz topic published by Realsense Infra_2 Info
 - ros_topic_name: "realsense_d435i/infra_2/camera_info"
@@ -62,3 +107,46 @@
   ros_type_name: "sensor_msgs/msg/CameraInfo"
   gz_type_name: "gz.msgs.CameraInfo"
   direction: GZ_TO_ROS
+  lazy: true
+
+# joint commands from drive_node in anveshika_drive
+- ros_topic_name: "drive/front_left/steer"
+  gz_topic_name: "drive/front_left/steer"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "drive/front_left/speed"
+  gz_topic_name: "drive/front_left/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "drive/back_left/steer"
+  gz_topic_name: "drive/back_left/steer"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "drive/back_left/speed"
+  gz_topic_name: "drive/back_left/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "drive/front_right/steer"
+  gz_topic_name: "drive/front_right/steer"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "drive/front_right/speed"
+  gz_topic_name: "drive/front_right/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "drive/back_right/steer"
+  gz_topic_name: "drive/back_right/steer"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "drive/back_right/speed"
+  gz_topic_name: "drive/back_right/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
