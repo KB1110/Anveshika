@@ -1,0 +1,27 @@
+drive:
+  ros__parameters:
+    # Mode at startup: ackermann (primary), omni or differential (last resort: it skids).
+    # Change it on the drive_mode topic
+    mode: ackermann
+
+    # Geometry, from rover.xacro: steering axes at (+-wheelbase/2, +-track/2)
+    wheelbase: 0.50             # [m]
+    track: 0.37                 # [m]
+    wheel_radius: 0.10          # [m]
+
+    max_ackermann_steer: 45.0   # [deg], as on the old rover
+    # Differential mode only: how much faster the wheels must turn to skid through a turn
+    # than to roll through it. Measured in simulation (2.8 to 3.6); depends on the ground,
+    # so measure it again on the real rover
+    skid_factor: 3.0
+
+    # Limits. Assumed: the real motors' figures are not recorded in the repo
+    max_wheel_speed: 0.5        # at the ground [m/s]
+    max_linear_accel: 1.0       # [m/s^2]
+    max_angular_accel: 3.0      # [rad/s^2]
+
+    cmd_vel_timeout: 0.5        # stop if no command arrives for this long [s]
+
+    odom_frame: odom
+    base_frame: base_footprint
+    publish_tf: true            # turn off if another node publishes odom -> base_footprint
