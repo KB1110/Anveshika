@@ -61,6 +61,22 @@ Visualization Manager:
         Depth: 1
         Reliability Policy: Reliable
         Durability Policy: Transient Local
+    - Class: rviz_default_plugins/Path
+      Name: Planned path
+      Enabled: true
+      Value: true
+      Color: 0; 85; 255
+      Line Style: Billboards
+      Line Width: 0.06
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0.4
+      Topic:
+        Value: /plan
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
     - Class: rviz_default_plugins/MarkerArray
       Name: Trajectory
       Enabled: true
@@ -71,6 +87,12 @@ Visualization Manager:
         Durability Policy: Volatile
   Tools:
     - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /goal_pose
+        Depth: 1
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
   Views:
     Current:
       Class: rviz_default_plugins/ThirdPersonFollower

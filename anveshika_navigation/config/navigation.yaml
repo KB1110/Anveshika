@@ -1,0 +1,29 @@
+navigator:
+  ros__parameters:
+    # Path following
+    speed: 0.3               # [m/s]
+    turn_speed: 0.6          # [rad/s]
+    lookahead: 0.35          # aim at the path this far ahead [m]
+    goal_tolerance: 0.15     # [m]
+
+    # Distance to keep from no-go ground. Must be more than safety_margin of the drive node,
+    # which would stop the rover on the path otherwise
+    margin: 0.30             # [m]
+    comfort: 0.30            # up to this far beyond the margin costs extra [m]
+    footprint_length: 0.70   # as in the drive node [m]
+    footprint_width: 0.47    # [m]
+    turning_radius: 0.6      # wider than the rover's limit of 0.44, to leave room to correct [m]
+
+    # Costs, in metres of easy driving forwards
+    terrain_weight: 6.0      # extra per metre of the hardest ground that is allowed
+    unknown_cost: 15.0       # terrain cost of ground that was not seen yet, 0 to 99
+    unknown_reach: 1.0       # unseen ground this close to no-go ground costs more [m]
+    reverse_factor: 2.0      # driving backwards costs this much more
+    spin_cost: 0.4           # per radian
+    switch_cost: 0.5         # for changing between forwards, backwards and spinning
+
+    plan_period: 1.0         # plan again this often [s]
+    better: 0.8              # change to a new path if it costs less than this part of the old
+    stuck_time: 8.0          # plan afresh after standing still for this long [s]
+    goal_shift: 1.0          # move a goal on no-go ground at most this far [m]
+    max_goal_distance: 30.0  # [m]
