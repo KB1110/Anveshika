@@ -1,0 +1,83 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="https://www.ros.org/wiki/xacro">
+
+  <!--
+    Body IMU, modelled on the Bosch BNO055 in its fusion modes (datasheet BST-BNO055-DS000).
+      Rate:     100 Hz fusion output
+      Accel:    150 ug/sqrt(Hz) at 62.5 Hz bandwidth, 0.01 m/s^2 per LSB
+      Gyro:     0.014 deg/s/sqrt(Hz) at 32 Hz bandwidth, 1/16 deg/s per LSB
+      Mag:      20 Hz, 0.6 uT rms (regular preset), 1/16 uT per LSB, and an offset of about
+                2 uT that is left after calibration and drawn once per run
+    Orientation error is added by imu_orientation_noise.py in anveshika_bringup.
+    Not modelled: accel and gyro offsets (the chip calibrates them out while running),
+    range limits, and magnetic disturbance from motors or nearby metal.
+  -->
+  <xacro:property name="imu_accel_stddev" value="${150e-6 * 9.80665 * sqrt(62.5)}"/>
+  <xacro:property name="imu_accel_lsb" value="0.01"/>
+  <xacro:property name="imu_gyro_stddev" value="${radians(0.014 * sqrt(32))}"/>
+  <xacro:property name="imu_gyro_lsb" value="${radians(1.0 / 16.0)}"/>
+
+  <!-- Tesla -->
+  <xacro:property name="imu_mag_stddev" value="${0.6e-6}"/>
+  <xacro:property name="imu_mag_lsb" value="${1e-6 / 16.0}"/>
+  <xacro:property name="imu_mag_offset" value="${2e-6}"/>
+
+  <xacro:macro name="imu_axis_noise" params="axis stddev lsb bias:=0.0">
+    <xacro:element xacro:name="${axis}">
+      <noise type="gaussian_quantized">
+        <mean>0.0</mean>
+        <stddev>${stddev}</stddev>
+        <bias_mean>0.0</bias_mean>
+        <bias_stddev>${bias}</bias_stddev>
+        <precision>${lsb}</precision>
+      </noise>
+    </xacro:element>
+  </xacro:macro>
+
+  <!-- Aligned with base_link (x forward, y left, z up) -->
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <link name="imu_link"/>
+
+  <gazebo reference="imu_link">
+    <sensor name="body_imu" type="imu">
+      <always_on>1</always_on>
+      <update_rate>100</update_rate>
+      <topic>imu</topic>
+      <gz_frame_id>imu_link</gz_frame_id>
+      <imu>
+        <!-- Absolute heading, as from the BNO055 magnetometer fusion (NDOF) -->
+        <orientation_reference_frame>
+          <localization>ENU</localization>
+        </orientation_reference_frame>
+        <angular_velocity>
+          <xacro:imu_axis_noise axis="x" stddev="${imu_gyro_stddev}" lsb="${imu_gyro_lsb}"/>
+          <xacro:imu_axis_noise axis="y" stddev="${imu_gyro_stddev}" lsb="${imu_gyro_lsb}"/>
+          <xacro:imu_axis_noise axis="z" stddev="${imu_gyro_stddev}" lsb="${imu_gyro_lsb}"/>
+        </angular_velocity>
+        <linear_acceleration>
+          <xacro:imu_axis_noise axis="x" stddev="${imu_accel_stddev}" lsb="${imu_accel_lsb}"/>
+          <xacro:imu_axis_noise axis="y" stddev="${imu_accel_stddev}" lsb="${imu_accel_lsb}"/>
+          <xacro:imu_axis_noise axis="z" stddev="${imu_accel_stddev}" lsb="${imu_accel_lsb}"/>
+        </linear_acceleration>
+      </imu>
+    </sensor>
+
+    <sensor name="body_magnetometer" type="magnetometer">
+      <always_on>1</always_on>
+      <update_rate>20</update_rate>
+      <topic>imu/mag</topic>
+      <gz_frame_id>imu_link</gz_frame_id>
+      <magnetometer>
+        <xacro:imu_axis_noise axis="x" stddev="${imu_mag_stddev}" lsb="${imu_mag_lsb}" bias="${imu_mag_offset}"/>
+        <xacro:imu_axis_noise axis="y" stddev="${imu_mag_stddev}" lsb="${imu_mag_lsb}" bias="${imu_mag_offset}"/>
+        <xacro:imu_axis_noise axis="z" stddev="${imu_mag_stddev}" lsb="${imu_mag_lsb}" bias="${imu_mag_offset}"/>
+      </magnetometer>
+    </sensor>
+  </gazebo>
+
+</robot>

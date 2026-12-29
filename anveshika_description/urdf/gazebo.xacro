@@ -23,6 +23,31 @@
     </plugin>
 
     <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+    <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer">
+      <use_units_gauss>false</use_units_gauss>
+      <use_earth_frame_ned>false</use_earth_frame_ned>
+    </plugin>
+
+    <!-- Joint control, commanded by drive_node in anveshika_drive -->
+    <xacro:macro name="wheel_control" params="wheel bogie">
+      <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+        <joint_name>${bogie}_${wheel}_motor_mount_joint</joint_name>
+        <topic>drive/${wheel}/steer</topic>
+        <use_velocity_commands>true</use_velocity_commands>
+        <!-- Steering speed [rad/s], assumed -->
+        <cmd_max>3.0</cmd_max>
+        <cmd_min>-3.0</cmd_min>
+      </plugin>
+      <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+        <joint_name>${wheel}_wheel_joint</joint_name>
+        <topic>drive/${wheel}/speed</topic>
+      </plugin>
+    </xacro:macro>
+    <xacro:wheel_control wheel="front_left" bogie="left_bogie"/>
+    <xacro:wheel_control wheel="back_left" bogie="left_bogie"/>
+    <xacro:wheel_control wheel="front_right" bogie="right_bogie"/>
+    <xacro:wheel_control wheel="back_right" bogie="right_bogie"/>
   </gazebo>
 
 </robot>

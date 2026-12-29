@@ -6,13 +6,27 @@
     <!-- For RViz -->
     <xacro:property name="meshes_address" value="package://anveshika_description/meshes/rover" />
 
+    <!-- As on the real rover: 20 cm tyres. Keep wheel_radius in anveshika_drive/config/drive.yaml the same -->
+    <xacro:property name="wheel_radius" value="0.10" />
+    <xacro:property name="wheel_width" value="0.10" />
+    <xacro:property name="wheel_mass" value="0.45" />
+    <!-- Softness of the tyres: they squash by a few mm. With rigid wheels the free rocker arms
+         start to hop on steep slopes. Assumed: measure how far the real tyres squash -->
+    <xacro:property name="tyre_stiffness" value="8000" />  <!-- [N/m] per contact point -->
+    <xacro:property name="tyre_damping" value="150" />     <!-- [N s/m] per contact point -->
+
+    <!-- As on the real rover: about 10 kg in total, with the box balanced a little below its
+         centre. The box reaches from z = -0.014 to 0.110 -->
+    <xacro:property name="body_mass" value="4.63" />
+    <xacro:property name="body_cg_z" value="0.03" />
+
     <link name="base_footprint"/>
 
     <joint name="base_joint" type = "fixed">
         <parent link="base_footprint"/>
         <child link="base_link"/>
 
-        <origin xyz="0 0 0.235" rpy="0 0 0"/>
+        <origin xyz="0 0 ${0.175 + wheel_radius}" rpy="0 0 0"/>
     </joint>
 
     <link name = "base_link">
@@ -33,11 +47,11 @@
         </collision>
 
         <inertial>
-            <origin xyz="0 0 0" rpy="0 0 0"/>
-            <mass value="4.0"/>
-            <inertia ixx="${0.05835}" ixy = "0" ixz = "${-0.0008805}"
-                    iyy="${0.06894}" iyz = "0"
-                        izz="${0.09218}"/>
+            <origin xyz="0 0 ${body_cg_z}" rpy="0 0 0"/>
+            <mass value="${body_mass}"/>
+            <inertia ixx="${body_mass * 0.01459}" ixy = "0" ixz = "${body_mass * -0.0002201}"
+                    iyy="${body_mass * 0.01724}" iyz = "0"
+                        izz="${body_mass * 0.02305}"/>
         </inertial>
     </link>
 
@@ -73,8 +87,8 @@
                         infra_width="640"
                         infra_height="480"
                         infra_fps="30"
-                        color_width="1920"
-                        color_height="1080"
+                        color_width="640"
+                        color_height="480"
                         color_fps="30"/>
 
     <link name = "left_bogie">
@@ -97,11 +111,12 @@
         </collision>
 
         <inertial>
-            <origin xyz="0 0 0" rpy="0 0 ${pi}"/>
+            <!-- The arm's centre is below its pivot -->
+            <origin xyz="0 -0.015 -0.073" rpy="0 0 ${pi}"/>
             <mass value="1.0"/>
-            <inertia ixx="${0.008645}" ixy = "0" ixz = "${0.0001546}"
-                    iyy="${0.05017}" iyz = "${0.001152}"
-                    izz="${0.04221}"/>
+            <inertia ixx="${0.003075}" ixy = "0" ixz = "${0.0001546}"
+                    iyy="${0.04484}" iyz = "0"
+                    izz="${0.04198}"/>
         </inertial>
     </link>
 
@@ -139,11 +154,12 @@
         </collision>
 
         <inertial>
-            <origin xyz="0 0 0" rpy="0 0 ${pi}"/>
+            <!-- The arm's centre is below its pivot -->
+            <origin xyz="0 0.015 -0.073" rpy="0 0 ${pi}"/>
             <mass value="1.0"/>
-            <inertia ixx="${0.008645}" ixy = "0" ixz = "${0.0001546}"
-                    iyy="${0.05017}" iyz = "${-0.001152}"
-                    izz="${0.04221}"/>
+            <inertia ixx="${0.003075}" ixy = "0" ixz = "${0.0001546}"
+                    iyy="${0.04484}" iyz = "0"
+                    izz="${0.04198}"/>
         </inertial>
     </link>
 
@@ -293,7 +309,7 @@
             <visual>
                 <geometry>
                     <mesh filename="${meshes_address}/wheel.stl"
-                           scale="0.001 0.001 0.001" />
+                           scale="${wheel_radius / 58} ${wheel_radius / 58} ${wheel_width / 100}" />
                 </geometry>
         
                 <origin xyz="${x} ${y} ${z}" rpy="${r} ${p} ${ya}"/>
@@ -302,7 +318,7 @@
 
             <collision>
                 <geometry>
-                    <cylinder radius="0.06" length="0.1"/>
+                    <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
                 </geometry>
                 <xacro:if value="${r == pi/2}">
                     <origin xyz = "${x} ${y - 0.05} ${z}" rpy = "${r} ${p} ${ya}"/>
@@ -315,15 +331,32 @@
 
             <inertial>
                 <origin xyz="${x} ${y} ${z}" rpy="${r} ${p} ${ya}"/>
-                <mass value="0.45"/>
-                <inertia ixx="${0.001735}" ixy = "0" ixz = "0"
-                        iyy="${0.001735}" iyz = "0"
-                        izz="${0.0008776}"/>
+                <mass value="${wheel_mass}"/>
+                <inertia ixx="${wheel_mass * (3 * wheel_radius ** 2 + wheel_width ** 2) / 12}" ixy = "0" ixz = "0"
+                        iyy="${wheel_mass * (3 * wheel_radius ** 2 + wheel_width ** 2) / 12}" iyz = "0"
+                        izz="${wheel_mass * wheel_radius ** 2 / 2}"/>
             </inertial>
         </link>
 
         <gazebo reference="${prefix}_wheel">
             <material>Gazebo/Red</material>
+            <!-- With the default of 1.0 the wheels grip so hard when steered in place that
+                 the body turns instead. The ground needs the same setting (see flat.sdf) -->
+            <collision>
+                <surface>
+                    <friction>
+                        <torsional>
+                            <coefficient>0.0</coefficient>
+                        </torsional>
+                    </friction>
+                    <contact>
+                        <ode>
+                            <kp>${tyre_stiffness}</kp>
+                            <kd>${tyre_damping}</kd>
+                        </ode>
+                    </contact>
+                </surface>
+            </collision>
         </gazebo>
     </xacro:macro>
 
