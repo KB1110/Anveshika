@@ -4,6 +4,9 @@ Turn depth images into small, clean point clouds for 3D SLAM.
 
 Each block of pixels becomes one point at the block's median depth, which averages
 out most of the sensor noise. Blocks that straddle an edge are dropped.
+
+depth/points_ordered has the same points for the terrain detector, which also needs to know
+where the camera saw nothing: it keeps the image's rows and columns.
 """
 import numpy as np
 import rclpy
@@ -35,6 +38,21 @@ def back_project(depths, block, fx, fy, cx, cy):
     return np.stack([(u - cx) / fx * depths, (v - cy) / fy * depths, depths], axis=-1)
 
 
+def make_cloud(header, points, names):
+    """Return a PointCloud2 from an array of (rows, columns, len(names)) values."""
+    cloud = PointCloud2()
+    cloud.header = header
+    cloud.height, cloud.width = points.shape[:2]
+    cloud.fields = [
+        PointField(name=name, offset=4 * i, datatype=PointField.FLOAT32, count=1)
+        for i, name in enumerate(names)]
+    cloud.point_step = 4 * len(names)
+    cloud.row_step = cloud.point_step * cloud.width
+    cloud.is_dense = bool(np.isfinite(points).all())
+    cloud.data = points.astype(np.float32).tobytes()
+    return cloud
+
+
 class DepthToPoints(Node):
 
     def __init__(self):
@@ -47,6 +65,7 @@ class DepthToPoints(Node):
         self.info = None
         self.last = None
         self.publisher = self.create_publisher(PointCloud2, 'depth/points', 10)
+        self.ordered_publisher = self.create_publisher(PointCloud2, 'depth/points_ordered', 2)
         self.create_subscription(
             CameraInfo, 'camera_info', self.on_info, qos_profile_sensor_data)
         # Reliable: images are sent in many pieces, and losing one piece loses the image
@@ -75,22 +94,19 @@ class DepthToPoints(Node):
             np.isfinite(depth) & (depth > self.min_depth), depth, np.inf)[:, :msg.width]
         depths = block_depths(depth, self.block, self.max_spread)
         k = self.info.k
-        points = back_project(depths, self.block, k[0], k[4], k[2], k[5]).reshape(-1, 3)
+        calibration = self.block, k[0], k[4], k[2], k[5]
+        points = back_project(depths, *calibration).reshape(-1, 3)
         with np.errstate(invalid='ignore'):
-            points = points[points[:, 2] < self.max_depth].astype(np.float32)
+            points = points[points[:, 2] < self.max_depth]
+        self.publisher.publish(make_cloud(msg.header, points[None], 'xyz'))
 
-        cloud = PointCloud2()
-        cloud.header = msg.header
-        cloud.height = 1
-        cloud.width = len(points)
-        cloud.fields = [
-            PointField(name=name, offset=4 * i, datatype=PointField.FLOAT32, count=1)
-            for i, name in enumerate('xyz')]
-        cloud.point_step = 12
-        cloud.row_step = 12 * len(points)
-        cloud.is_dense = True
-        cloud.data = points.tobytes()
-        self.publisher.publish(cloud)
+        if self.ordered_publisher.get_subscription_count():
+            # Rays that reach nothing in range end at max_depth, with hit = 0
+            hit = depths < self.max_depth
+            depths = np.where(depths >= self.max_depth, self.max_depth, depths)
+            points = back_project(depths, *calibration)
+            self.ordered_publisher.publish(make_cloud(
+                msg.header, np.dstack([points, hit]), ('x', 'y', 'z', 'hit')))
 
 
 def main():

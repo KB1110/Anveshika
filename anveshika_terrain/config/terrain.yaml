@@ -1,0 +1,19 @@
+terrain:
+  ros__parameters:
+    map_frame: map
+    base_frame: base_footprint
+    size: 20.0            # side of the square around the rover [m]
+    resolution: 0.1       # [m]
+    publish_rate: 2.0     # [Hz]
+
+    # Cost is 0 up to free_slope and rises to 100 (no-go) at max_slope. The rover tips at
+    # about 47 deg, and climbs 45 deg only on smooth ground with good grip. On dirt it
+    # slides from about 35 deg
+    free_slope: 20.0      # [deg]
+    max_slope: 40.0       # [deg]
+    slope_radius: 0.2     # slope is measured over a disc of this radius [m]
+
+    # Hidden drops: ground that the camera looks over, such as the near side of a ditch
+    min_drop: 0.1         # smaller drops are ignored [m]
+    wall_distance: 1.0    # no-go if a no-go slope is this close, such as the far side [m]
+    hidden_cost: 80       # cost of the other hidden drops

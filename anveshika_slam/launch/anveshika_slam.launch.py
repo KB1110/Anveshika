@@ -64,6 +64,17 @@ def generate_launch_description():
             condition=only_3d,
             output='screen',
         ),
+        # 3D: marks steep slopes and ditches (terrain/cost)
+        Node(
+            package='anveshika_terrain',
+            executable='terrain_node',
+            name='terrain',
+            # Without use_sim_time: it needs no clock, and following Gazebo's is expensive
+            parameters=[os.path.join(
+                get_package_share_directory('anveshika_terrain'), 'config', 'terrain.yaml')],
+            condition=only_3d,
+            output='screen',
+        ),
         # 3D: motion estimate from the camera, wheels and IMU
         Node(
             package='rtabmap_odom',

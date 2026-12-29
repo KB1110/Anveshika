@@ -12,7 +12,7 @@ Visualization Manager:
   Displays:
     - Class: rviz_default_plugins/PointCloud2
       Name: 3D map
-      Enabled: true
+      Enabled: false
       Color Transformer: AxisColor
       Axis: Z
       Autocompute Value Bounds:
@@ -23,6 +23,19 @@ Visualization Manager:
       Size (m): 0.1
       Topic:
         Value: /octomap_point_cloud_centers
+        Depth: 1
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Terrain cost (purple = no-go)
+      Enabled: true
+      Color Transformer: RGB8
+      Use Fixed Frame: true
+      Position Transformer: XYZ
+      Style: Boxes
+      Size (m): 0.1
+      Topic:
+        Value: /terrain/cloud
         Depth: 1
         Reliability Policy: Reliable
         Durability Policy: Transient Local
