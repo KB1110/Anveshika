@@ -29,7 +29,7 @@
   direction: GZ_TO_ROS
 
 # gz topic published by body IMU
-# imu_orientation_noise.py turns this into the "imu" topic
+# imu_orientation_noise turns this into the "imu" topic
 - ros_topic_name: "imu/sim_raw"
   gz_topic_name: "imu"
   ros_type_name: "sensor_msgs/msg/Imu"

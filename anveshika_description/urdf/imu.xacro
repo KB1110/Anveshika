@@ -8,7 +8,7 @@
       Gyro:     0.014 deg/s/sqrt(Hz) at 32 Hz bandwidth, 1/16 deg/s per LSB
       Mag:      20 Hz, 0.6 uT rms (regular preset), 1/16 uT per LSB, and an offset of about
                 2 uT that is left after calibration and drawn once per run
-    Orientation error is added by imu_orientation_noise.py in anveshika_bringup.
+    Orientation error is added by imu_orientation_noise in anveshika_bringup.
     Not modelled: accel and gyro offsets (the chip calibrates them out while running),
     range limits, and magnetic disturbance from motors or nearby metal.
   -->

@@ -41,7 +41,7 @@ def generate_launch_description():
         # 3D: small point clouds from the depth image, and a 3D map built from them
         Node(
             package='anveshika_slam',
-            executable='depth_to_points.py',
+            executable='depth_to_points',
             name='depth_to_points',
             remappings=[
                 ('depth_image', f'{camera}/depth/depth_image'),
@@ -69,7 +69,6 @@ def generate_launch_description():
             package='anveshika_terrain',
             executable='terrain_node',
             name='terrain',
-            # Without use_sim_time: it needs no clock, and following Gazebo's is expensive
             parameters=[os.path.join(
                 get_package_share_directory('anveshika_terrain'), 'config', 'terrain.yaml')],
             condition=only_3d,
@@ -92,7 +91,7 @@ def generate_launch_description():
         ),
         Node(
             package='anveshika_slam',
-            executable='visual_odom_gate.py',
+            executable='visual_odom_gate',
             name='visual_odom_gate',
             parameters=[odometry_config],
             condition=only_3d,

@@ -120,7 +120,7 @@ def generate_launch_description():
 
     imu_orientation_noise = Node(
         package=bringup_pkg,
-        executable='imu_orientation_noise.py',
+        executable='imu_orientation_noise',
         name='imu_orientation_noise',
         parameters=[os.path.join(
             FindPackageShare(package=bringup_pkg).find(bringup_pkg),
