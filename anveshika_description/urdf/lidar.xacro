@@ -33,25 +33,26 @@
     </inertial>
   </link>
 
+  <!-- YDLidar X4 Pro, from its datasheet: 10 turns and 5000 points a second -->
   <gazebo reference = "laser_frame">
         <sensor name="laser" type="gpu_lidar">
             <always_on>1</always_on>
             <visualize>true</visualize>
             <pose>0 0 0 0 0 0</pose>
-            <update_rate>50</update_rate>
+            <update_rate>10</update_rate>
             <topic>scan</topic>
             <gz_frame_id>laser_frame</gz_frame_id>
             <lidar>
                 <scan>
                     <horizontal>
-                        <samples>360</samples>
+                        <samples>500</samples>
                         <min_angle>-3.14159265</min_angle>
                         <max_angle>3.14159265</max_angle>
                     </horizontal>
                 </scan>
                 <range>
-                    <min>0.3</min>
-                    <max>12</max>
+                    <min>0.12</min>
+                    <max>10</max>
                 </range>
 
                 <noise>

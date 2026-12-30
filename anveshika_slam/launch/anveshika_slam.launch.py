@@ -4,7 +4,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition, LaunchConfigurationEquals
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 
 
@@ -20,11 +20,15 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument(
             'mode', default_value='3d', choices=['3d', '2d'],
-            description='3d: depth camera, lidar and IMU. 2d: lidar and IMU, flat ground only'),
+            description='3d: depth camera, lidar, IMU and wheels. 2d: without the camera, flat '
+                        'ground only'),
         DeclareLaunchArgument(
             'use_sim_time', default_value='true', description='Use sim time if true'),
         DeclareLaunchArgument(
             'use_rviz', default_value='true', description='Show the map in rviz2 if true'),
+        DeclareLaunchArgument(
+            'aligned_depth', default_value=f'{camera}/depth/depth_image',
+            description='Depth image with the same view as the colour image, for visual odometry'),
         # Publishes map -> odom
         Node(
             package='cartographer_ros',
@@ -35,7 +39,12 @@ def generate_launch_description():
                 '-configuration_directory', os.path.join(share, 'config'),
                 '-configuration_basename', ['anveshika_', mode, '.lua'],
             ],
-            remappings=[('points2', 'depth/points'), ('odom', 'odometry/filtered')],
+            remappings=[
+                ('points2', 'depth/points'),
+                # 2D: from the wheels alone, as the filter below only runs in 3D
+                ('odom', PythonExpression(
+                    ["'odom' if '", mode, "' == '2d' else 'odometry/filtered'"])),
+            ],
             output='screen',
         ),
         # 3D: small point clouds from the depth image, and a 3D map built from them
@@ -83,7 +92,7 @@ def generate_launch_description():
             remappings=[
                 ('rgb/image', f'{camera}/color/image'),
                 ('rgb/camera_info', f'{camera}/color/camera_info'),
-                ('depth/image', f'{camera}/depth/depth_image'),
+                ('depth/image', LaunchConfiguration('aligned_depth')),
                 ('odom', 'visual_odom/raw'),
             ],
             condition=only_3d,
@@ -94,6 +103,13 @@ def generate_launch_description():
             executable='visual_odom_gate',
             name='visual_odom_gate',
             parameters=[odometry_config],
+            condition=only_3d,
+            output='screen',
+        ),
+        Node(
+            package='anveshika_slam',
+            executable='wheel_slip',
+            name='wheel_slip',
             condition=only_3d,
             output='screen',
         ),

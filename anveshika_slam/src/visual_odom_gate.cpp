@@ -16,7 +16,7 @@ class VisualOdomGate : public rclcpp::Node
 {
 public:
   VisualOdomGate()
-  : Node("visual_odom_gate"), max_speed_(declare_parameter("max_speed", 0.7))
+  : Node("visual_odom_gate"), max_speed_(declare_parameter("max_speed", 0.28))
   {
     publisher_ = create_publisher<nav_msgs::msg::Odometry>("visual_odom", 10);
     subscription_ = create_subscription<nav_msgs::msg::Odometry>(

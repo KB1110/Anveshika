@@ -1,4 +1,4 @@
--- Cartographer 2D SLAM from the lidar (/scan) and the body IMU (/imu)
+-- Cartographer 2D SLAM from the lidar (/scan), the body IMU (/imu) and the wheels (/odom)
 include "map_builder.lua"
 include "trajectory_builder.lua"
 
@@ -9,12 +9,11 @@ options = {
   -- Cartographer requires the tracking frame to be at the IMU. It also puts the map plane
   -- there, so the ground (base_footprint) is at z = -0.275 m in the map frame
   tracking_frame = "imu_link",
-  -- drive_node publishes odom -> base_footprint, so publish map -> odom above it.
-  -- Wheel odometry only fills in the TF tree this way; it is not used for SLAM
+  -- drive_node publishes odom -> base_footprint, so publish map -> odom above it
   published_frame = "odom",
   odom_frame = "odom",
   provide_odom_frame = false,
-  use_odometry = false,
+  use_odometry = true,
   publish_frame_projected_to_2d = false,
   use_pose_extrapolator = true,
   use_nav_sat = false,
@@ -39,10 +38,15 @@ MAP_BUILDER.use_trajectory_builder_2d = true
 TRAJECTORY_BUILDER_2D.use_imu_data = true
 -- The lidar sits under the body and sees the rover's own legs and wheels up to 0.4 m away
 TRAJECTORY_BUILDER_2D.min_range = 0.45
-TRAJECTORY_BUILDER_2D.max_range = 12.
+TRAJECTORY_BUILDER_2D.max_range = 10.
 TRAJECTORY_BUILDER_2D.missing_data_ray_length = 5.
 TRAJECTORY_BUILDER_2D.num_accumulated_range_data = 1
--- Costs CPU, but keeps scan matching stable without wheel odometry
+-- Costs CPU, but keeps scan matching stable when the wheels slip
 TRAJECTORY_BUILDER_2D.use_online_correlative_scan_matching = true
+
+-- Use the odometry only to guess where the next scan was taken, not as evidence in the global
+-- optimization. The guess matters: at 10 scans a second, the map was up to 0.5 m off without it
+POSE_GRAPH.optimization_problem.odometry_translation_weight = 0.
+POSE_GRAPH.optimization_problem.odometry_rotation_weight = 0.
 
 return options

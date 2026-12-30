@@ -45,9 +45,9 @@ MAP_BUILDER.num_background_threads = 4
 
 -- The lidar sits under the body and sees the rover's own legs and wheels up to 0.4 m away
 TRAJECTORY_BUILDER_3D.min_range = 0.45
-TRAJECTORY_BUILDER_3D.max_range = 12.
--- Lidar at 50 Hz, so this matches five times a second, with two camera clouds in each
-TRAJECTORY_BUILDER_3D.num_accumulated_range_data = 10
+TRAJECTORY_BUILDER_3D.max_range = 10.
+-- Lidar and camera clouds at 10 Hz, so this matches five times a second, with two of both
+TRAJECTORY_BUILDER_3D.num_accumulated_range_data = 2
 TRAJECTORY_BUILDER_3D.voxel_filter_size = 0.05
 TRAJECTORY_BUILDER_3D.high_resolution_adaptive_voxel_filter.max_length = 0.5
 TRAJECTORY_BUILDER_3D.high_resolution_adaptive_voxel_filter.min_num_points = 400
@@ -58,20 +58,26 @@ TRAJECTORY_BUILDER_3D.low_resolution_adaptive_voxel_filter.max_range = 12.
 TRAJECTORY_BUILDER_3D.submaps.high_resolution = 0.1
 TRAJECTORY_BUILDER_3D.submaps.high_resolution_max_range = 6.
 TRAJECTORY_BUILDER_3D.submaps.low_resolution = 0.3
-TRAJECTORY_BUILDER_3D.submaps.num_range_data = 60
+-- Pieces of the map of 2 to 4 m at the rover's 0.15 m/s. With shorter ones it drifts more
+TRAJECTORY_BUILDER_3D.submaps.num_range_data = 120
 
--- How strongly to hold on to the odometry's guess. Lower values let the position
--- slide by a metre on smooth slopes
-TRAJECTORY_BUILDER_3D.ceres_scan_matcher.translation_weight = 50.
+-- How strongly to hold on to the odometry's guess. Lower values let the position slide on
+-- smooth slopes, higher ones let it run ahead when the wheels slip
+TRAJECTORY_BUILDER_3D.ceres_scan_matcher.translation_weight = 30.
 
 POSE_GRAPH.optimize_every_n_nodes = 60
 -- Use the odometry only for that guess, not as evidence in the global optimization
 POSE_GRAPH.optimization_problem.odometry_translation_weight = 0.
 POSE_GRAPH.optimization_problem.odometry_rotation_weight = 0.
-POSE_GRAPH.optimization_problem.huber_scale = 5e2
 -- The IMU's mounting is known exactly (tracking_frame), so do not estimate it. The estimate
 -- is a degree or two off, which tilts the whole path and its height
 POSE_GRAPH.optimization_problem.use_online_imu_extrinsics_in_3d = false
 POSE_GRAPH.constraint_builder.sampling_ratio = 0.1
+-- Bare ground looks much the same everywhere, so some places are recognised wrongly, metres
+-- off. Search only as far as the position can have drifted, and limit the pull of matches that
+-- do not fit the rest. Otherwise the map jumps by up to a metre
+POSE_GRAPH.constraint_builder.fast_correlative_scan_matcher_3d.linear_xy_search_window = 1.5
+POSE_GRAPH.constraint_builder.max_constraint_distance = 4.
+POSE_GRAPH.optimization_problem.huber_scale = 1e1
 
 return options
