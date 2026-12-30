@@ -11,7 +11,11 @@ terrain:
     # slides from about 35 deg
     free_slope: 20.0      # [deg]
     max_slope: 40.0       # [deg]
-    slope_radius: 0.2     # slope is measured over a disc of this radius [m]
+    slope_radius: 0.3     # slope is measured over a disc of this radius [m]
+    # Rocks and steps are too small for that, so it is measured over a smaller one as well.
+    # That is less exact: ground of 30 deg can seem to be 40
+    detail_radius: 0.2    # [m]
+    max_detail_slope: 43.0  # [deg], finds rocks of 0.3 m. Not at 45
 
     # Hidden drops: ground that the camera looks over, such as the near side of a ditch
     min_drop: 0.1         # smaller drops are ignored [m]

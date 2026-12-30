@@ -26,6 +26,14 @@ PlanningMap::PlanningMap(const CostGrid & grid, const Eigen::Vector2d & goal)
       grid.cost.begin() + row * grid.width, grid.width,
       grid_.cost.begin() + (row + bottom) * grid_.width + left);
   }
+  if (!grid.gradient.empty()) {
+    grid_.gradient.assign(grid_.cost.size(), Eigen::Vector2f::Constant(NAN));
+    for (int row = 0; row < grid.height; ++row) {
+      std::copy_n(
+        grid.gradient.begin() + row * grid.width, grid.width,
+        grid_.gradient.begin() + (row + bottom) * grid_.width + left);
+    }
+  }
 
   distance_.assign(grid_.cost.size(), MAX_DISTANCE);
   const int reach = static_cast<int>(MAX_DISTANCE / resolution);
@@ -67,6 +75,30 @@ Eigen::Vector2d PlanningMap::middle(int cell) const
 int8_t PlanningMap::cost(const Eigen::Vector2d & place) const
 {
   return inside(place) ? grid_.cost[cell(place)] : UNKNOWN;
+}
+
+Eigen::Vector2d PlanningMap::gradient(const Eigen::Vector2d & place) const
+{
+  if (grid_.gradient.empty() || !inside(place)) {
+    return Eigen::Vector2d::Zero();
+  }
+  const Eigen::Vector2f & gradient = grid_.gradient[cell(place)];
+  if (!gradient.allFinite()) {
+    return Eigen::Vector2d::Zero();
+  }
+  return gradient.cast<double>();
+}
+
+std::vector<Eigen::Vector2d> PlanningMap::no_go_around(
+  const Eigen::Vector2d & place, double distance) const
+{
+  std::vector<Eigen::Vector2d> cells;
+  for (int cell = 0; cell < grid_.width * grid_.height; ++cell) {
+    if (grid_.cost[cell] >= NO_GO && (middle(cell) - place).norm() < distance) {
+      cells.push_back(middle(cell));
+    }
+  }
+  return cells;
 }
 
 double PlanningMap::distance(const Eigen::Vector2d & place) const

@@ -65,7 +65,7 @@ public:
   DriveNode()
   : Node("drive"),
     radius_(declare_parameter("wheel_radius", 0.10)),
-    max_wheel_speed_(declare_parameter("max_wheel_speed", 0.5)),
+    max_wheel_speed_(declare_parameter("max_wheel_speed", 0.18)),
     linear_accel_(declare_parameter("max_linear_accel", 1.0)),
     angular_accel_(declare_parameter("max_angular_accel", 3.0)),
     timeout_(declare_parameter("cmd_vel_timeout", 0.5)),

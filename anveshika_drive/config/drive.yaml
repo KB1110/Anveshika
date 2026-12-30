@@ -15,8 +15,8 @@ drive:
     # so measure it again on the real rover
     skid_factor: 3.0
 
-    # Limits. Assumed: the real motors' figures are not recorded in the repo
-    max_wheel_speed: 0.5        # at the ground [m/s]
+    # Limits. The motors reach 22 rpm, or 0.23 m/s. Leave some of it for climbing
+    max_wheel_speed: 0.18       # at the ground [m/s]
     max_linear_accel: 1.0       # [m/s^2]
     max_angular_accel: 3.0      # [rad/s^2]
 

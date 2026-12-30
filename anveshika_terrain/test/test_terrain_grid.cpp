@@ -106,6 +106,16 @@ TEST(TerrainGrid, Slopes)
   EXPECT_EQ(ahead(drive(slope(45), 1.2), 2.3, 2.9), NO_GO);
 }
 
+TEST(TerrainGrid, GradientPointsUphill)
+{
+  const auto hill = [](double x, double y) {return 0.2 * std::max(x - 1.0, 0.0) - 0.1 * y;};
+  const TerrainGrid grid = drive(hill, 0.5);
+  const Eigen::Vector2d gradient = grid.gradient(*grid.cell_at(2.05, 0.05));
+  EXPECT_NEAR(gradient.x(), 0.2, 0.03);
+  EXPECT_NEAR(gradient.y(), -0.1, 0.03);
+  EXPECT_TRUE(std::isnan(grid.gradient(*grid.cell_at(-3.0, 0.0)).x()));
+}
+
 TEST(TerrainGrid, SteepDitchIsNoGoWellBeforeTheEdge)
 {
   // Walls of 54 deg; the edge is at 3.45 m and the front wheels are 0.35 m ahead

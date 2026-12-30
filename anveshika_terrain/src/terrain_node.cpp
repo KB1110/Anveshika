@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -13,6 +14,7 @@
 #include "anveshika_terrain/terrain_grid.hpp"
 #include "nav_msgs/msg/occupancy_grid.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "sensor_msgs/msg/image.hpp"
 #include "sensor_msgs/msg/point_cloud2.hpp"
 #include "sensor_msgs/point_cloud2_iterator.hpp"
 #include "tf2_eigen/tf2_eigen.hpp"
@@ -59,6 +61,7 @@ public:
 
     const auto latched = rclcpp::QoS(1).transient_local();
     cost_publisher_ = create_publisher<nav_msgs::msg::OccupancyGrid>("terrain/cost", latched);
+    slope_publisher_ = create_publisher<sensor_msgs::msg::Image>("terrain/slope", latched);
     cloud_publisher_ = create_publisher<sensor_msgs::msg::PointCloud2>("terrain/cloud", latched);
     subscription_ = create_subscription<sensor_msgs::msg::PointCloud2>(
       "depth/points_ordered", 5,
@@ -84,6 +87,8 @@ private:
     s.free_slope = declare_parameter("free_slope", s.free_slope);
     s.max_slope = declare_parameter("max_slope", s.max_slope);
     s.slope_radius = declare_parameter("slope_radius", s.slope_radius);
+    s.detail_radius = declare_parameter("detail_radius", s.detail_radius);
+    s.max_detail_slope = declare_parameter("max_detail_slope", s.max_detail_slope);
     s.min_drop = declare_parameter("min_drop", s.min_drop);
     s.wall_distance = declare_parameter("wall_distance", s.wall_distance);
     s.hidden_cost = static_cast<int>(declare_parameter("hidden_cost", s.hidden_cost));
@@ -161,7 +166,27 @@ private:
     if (cloud_publisher_->get_subscription_count() > 0) {
       publish_cloud(msg);
     }
+    publish_slope(msg);
     cost_publisher_->publish(msg);
+  }
+
+  /// Rise per metre along x and y for each cell of the cost map, as a two-channel image.
+  void publish_slope(const nav_msgs::msg::OccupancyGrid & map)
+  {
+    std::vector<Eigen::Vector2f> slopes;
+    slopes.reserve(map.data.size());
+    for (size_t cell = 0; cell < map.data.size(); ++cell) {
+      slopes.push_back(grid_.gradient(cell).cast<float>());
+    }
+    sensor_msgs::msg::Image image;
+    image.header = map.header;
+    image.width = map.info.width;
+    image.height = map.info.height;
+    image.encoding = "32FC2";
+    image.step = image.width * sizeof(Eigen::Vector2f);
+    image.data.resize(image.step * image.height);
+    std::memcpy(image.data.data(), slopes.data(), image.data.size());
+    slope_publisher_->publish(image);
   }
 
   /// Show the cost on the ground's surface, for RViz.
@@ -201,6 +226,7 @@ private:
   tf2_ros::Buffer tf_;
   tf2_ros::TransformListener tf_listener_;
   rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr cost_publisher_;
+  rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr slope_publisher_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_publisher_;
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr subscription_;
   rclcpp::TimerBase::SharedPtr image_timer_, publish_timer_;

@@ -7,6 +7,8 @@
 #include <queue>
 #include <utility>
 
+#include <Eigen/Geometry>
+
 namespace anveshika_navigation
 {
 
@@ -17,6 +19,12 @@ constexpr double STEP = 0.24;       // [m]
 constexpr double SPIN_STEP = M_PI / 12;
 constexpr double ESCAPE = 1.0;      // [m], how far a start too close to no-go ground may matter
 constexpr double ESCAPE_FACTOR = 5.0;  // makes such ground expensive
+constexpr double DEGREE = M_PI / 180;
+constexpr double LEAST_RISE = 0.1;   // [m/m], less than this is not a climb
+constexpr double SLOPE_SLACK = 3.0;  // [deg], likewise for slopes
+constexpr double SPEED = 0.3;        // [m/s], and
+constexpr double SPIN_SPEED = 0.6;   // [rad/s], to ask the safety stop about
+constexpr int ASK_STEPS = 2;         // of the search, for which to ask it
 constexpr double SLACK = 0.03;      // [m], accepted loss of clearance: maps change a little
 
 double wrap(double angle)
@@ -39,6 +47,7 @@ struct Primitive
 {
   Motion motion;
   double distance, turn;  // per sample
+  double curvature;       // [1/m]
 };
 
 struct Node
@@ -48,6 +57,7 @@ struct Node
   double cost;
   bool clear;  // has had the full margin
   int parent;
+  int steps;   // since the start
 };
 
 }  // namespace
@@ -55,7 +65,8 @@ struct Node
 HybridAStar::HybridAStar(const PlannerSettings & settings)
 : settings_(settings),
   circle_radius_(std::hypot(settings.length / 6, settings.width / 2)),
-  circle_spacing_(settings.length / 3)
+  circle_spacing_(settings.length / 3),
+  safety_stop_({settings.length, settings.width, settings.safety_margin})
 {
 }
 
@@ -92,12 +103,71 @@ double HybridAStar::closeness(double clearance) const
          1.0 + std::max(0.0, 1.0 - (clearance - settings_.margin) / settings_.comfort);
 }
 
+Eigen::Vector2d HybridAStar::gradient(const PlanningMap & map, const Pose & pose) const
+{
+  Eigen::Vector2d sum = Eigen::Vector2d::Zero();
+  for (const Eigen::Vector2d & circle : circles(pose)) {
+    sum += map.gradient(circle);
+  }
+  return sum / 3;
+}
+
+double HybridAStar::side_slope(const PlanningMap & map, const Pose & pose) const
+{
+  const Eigen::Vector2d left(-std::sin(pose.yaw), std::cos(pose.yaw));
+  return std::atan(std::abs(gradient(map, pose).dot(left)));
+}
+
+double HybridAStar::climb(const PlanningMap & map, const Pose & pose, Motion motion) const
+{
+  if (motion == Motion::SPIN) {
+    return 0.0;
+  }
+  const Eigen::Vector2d ahead(std::cos(pose.yaw), std::sin(pose.yaw));
+  const Eigen::Vector2d slope = gradient(map, pose);
+  const double rise = (motion == Motion::REVERSE ? -1.0 : 1.0) * slope.dot(ahead);
+  // Going up at a slant is less steep, but the wheels need as much grip as straight up
+  return std::atan(rise > LEAST_RISE ? slope.norm() : rise) / DEGREE;
+}
+
+bool HybridAStar::allowed(
+  const PlanningMap & map, const Pose & pose, Motion motion, double max_side_slope,
+  double max_climb) const
+{
+  return side_slope(map, pose) <= max_side_slope && climb(map, pose, motion) <= max_climb;
+}
+
+bool HybridAStar::lets_go(
+  const std::vector<Eigen::Vector2d> & no_go, const Pose & from, Motion motion,
+  double curvature) const
+{
+  Eigen::Vector3d twist(0.0, 0.0, std::copysign(SPIN_SPEED, curvature));
+  if (motion != Motion::SPIN) {
+    const double speed = motion == Motion::REVERSE ? -SPEED : SPEED;
+    twist = {speed, 0.0, speed * curvature};
+  }
+  const Eigen::Rotation2Dd to_rover(-from.yaw);
+  std::vector<Eigen::Vector2d> cells;
+  for (const Eigen::Vector2d & cell : no_go) {
+    cells.push_back(to_rover * (cell - from.position));
+  }
+  return safety_stop_.allowed(twist, cells) > 0.5;
+}
+
+double HybridAStar::side_factor(double side_slope) const
+{
+  const double free = settings_.free_side_slope * DEGREE;
+  const double part = (side_slope - free) / (settings_.max_side_slope * DEGREE - free);
+  return 1.0 + settings_.terrain_weight * std::clamp(part, 0.0, 1.0);
+}
+
 double HybridAStar::step_cost(
   const PlanningMap & map, const Pose & from, const Pose & to, Motion motion,
   double clearance) const
 {
+  const double side = side_factor(side_slope(map, to));
   if (motion == Motion::SPIN) {
-    return settings_.spin_cost * std::abs(wrap(to.yaw - from.yaw)) * closeness(clearance);
+    return settings_.spin_cost * std::abs(wrap(to.yaw - from.yaw)) * closeness(clearance) * side;
   }
   double ground = 0.0;
   for (const Eigen::Vector2d & circle : circles(to)) {
@@ -106,7 +176,7 @@ double HybridAStar::step_cost(
     }
     ground += ground_factor(map, circle) / 3;
   }
-  return (to.position - from.position).norm() * ground * closeness(clearance) *
+  return (to.position - from.position).norm() * std::max(ground, side) * closeness(clearance) *
          (motion == Motion::REVERSE ? settings_.reverse_factor : 1.0);
 }
 
@@ -168,11 +238,12 @@ std::optional<Path> HybridAStar::plan(
   std::vector<Primitive> primitives;
   for (const double curvature : {0.0, 0.4, -0.4, 1.0, -1.0}) {
     const double turn = curvature / settings_.turning_radius * STEP / SAMPLES;
-    primitives.push_back({Motion::FORWARD, STEP / SAMPLES, turn});
-    primitives.push_back({Motion::REVERSE, -STEP / SAMPLES, -turn});
+    const double per_metre = curvature / settings_.turning_radius;
+    primitives.push_back({Motion::FORWARD, STEP / SAMPLES, turn, per_metre});
+    primitives.push_back({Motion::REVERSE, -STEP / SAMPLES, -turn, per_metre});
   }
-  primitives.push_back({Motion::SPIN, 0.0, SPIN_STEP / SAMPLES});
-  primitives.push_back({Motion::SPIN, 0.0, -SPIN_STEP / SAMPLES});
+  primitives.push_back({Motion::SPIN, 0.0, SPIN_STEP / SAMPLES, 1.0});
+  primitives.push_back({Motion::SPIN, 0.0, -SPIN_STEP / SAMPLES, -1.0});
 
   const auto state = [&](const Pose & pose) {
       const double heading = (wrap(pose.yaw) + M_PI) / (2 * M_PI) * HEADINGS;
@@ -188,9 +259,18 @@ std::optional<Path> HybridAStar::plan(
   // drive node's safety stop would not allow that
   const double start_clearance = clearance(map, start);
   const double least = std::min(settings_.margin - SLACK, start_clearance);
+  // Likewise a start on a side slope that is too steep
+  const double steepest =
+    std::max(settings_.max_side_slope * DEGREE, side_slope(map, start) + SLOPE_SLACK * DEGREE);
   nodes.push_back(
-    {start, {current.value_or(Motion::FORWARD), 0.0, 0.0}, 0.0,
-      start_clearance >= settings_.margin, -1});
+    {start, {current.value_or(Motion::FORWARD), 0.0, 0.0, 0.0}, 0.0,
+      start_clearance >= settings_.margin, -1, 0});
+  // The clearance does not show which side the no-go ground is on, and there may even be some
+  // under the rover if the map has shifted. So ask the safety stop itself about the first steps
+  std::vector<Eigen::Vector2d> no_go;
+  if (!nodes[0].clear) {
+    no_go = map.no_go_around(start.position, ASK_STEPS * STEP + safety_stop_.reach(SPEED));
+  }
   best[state(start)] = 0.0f;
   open.emplace(0.0, 0);
 
@@ -217,7 +297,11 @@ std::optional<Path> HybridAStar::plan(
       for (int i = 0; i < SAMPLES && std::isfinite(cost); ++i) {
         const Pose next = move(pose, primitive.distance, primitive.turn);
         const double room = map.inside(next.position) ? clearance(map, next) : -FAR;
-        if (room < (clear ? settings_.margin : least)) {
+        if (room < (clear ? settings_.margin : least) ||
+          !allowed(map, next, primitive.motion, steepest, settings_.max_climb) ||
+          (!no_go.empty() && !clear && node.steps < ASK_STEPS &&
+          !lets_go(no_go, pose, primitive.motion, primitive.curvature)))
+        {
           cost = FAR;
           break;
         }
@@ -232,7 +316,7 @@ std::optional<Path> HybridAStar::plan(
       float & known = best[state(pose)];
       if (std::isfinite(remaining) && cost < known - 1e-4) {
         known = cost;
-        nodes.push_back({pose, primitive, cost, clear, index});
+        nodes.push_back({pose, primitive, cost, clear, index, node.steps + 1});
         open.emplace(cost + remaining, nodes.size() - 1);
       }
     }
@@ -267,12 +351,13 @@ std::vector<PathPoint> HybridAStar::spin(
   for (const double total : {turn, turn - std::copysign(2 * M_PI, turn)}) {
     const int count = std::max(1, static_cast<int>(std::ceil(std::abs(total) / SPIN_STEP)));
     std::vector<PathPoint> points;
-    double room = FAR;
+    double room = FAR, side = 0.0;
     for (int i = 1; i <= count; ++i) {
       points.push_back({move(from, 0.0, total * i / count), Motion::SPIN});
       room = std::min(room, clearance(map, points.back().pose));
+      side = std::max(side, side_slope(map, points.back().pose));
     }
-    if (room >= least_clearance) {
+    if (room >= least_clearance && side <= settings_.max_side_slope * DEGREE) {
       return points;
     }
   }
@@ -287,11 +372,16 @@ double HybridAStar::cost(const PlanningMap & map, const std::vector<PathPoint> &
   const double margin = settings_.margin - SLACK;
   const double start_clearance = clearance(map, points.front().pose);
   const double least = std::min(margin, start_clearance - SLACK);
+  const double steepest = SLOPE_SLACK * DEGREE +
+    std::max(settings_.max_side_slope * DEGREE, side_slope(map, points.front().pose));
   bool clear = start_clearance >= margin;
   double total = 0.0;
   for (size_t i = 1; i < points.size(); ++i) {
     const double room = clearance(map, points[i].pose);
-    if (room < (clear ? margin : least)) {
+    if (room < (clear ? margin : least) ||
+      !allowed(
+        map, points[i].pose, points[i].motion, steepest, settings_.max_climb + SLOPE_SLACK))
+    {
       return FAR;
     }
     clear = clear || room >= margin;

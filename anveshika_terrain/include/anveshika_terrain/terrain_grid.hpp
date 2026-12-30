@@ -20,7 +20,9 @@ struct TerrainSettings
   double resolution = 0.1;      // [m]
   double free_slope = 20.0;     // [deg], costs nothing
   double max_slope = 40.0;      // [deg], no-go
-  double slope_radius = 0.2;    // slope is measured over a disc of this radius [m]
+  double slope_radius = 0.3;    // slope is measured over a disc of this radius [m]
+  double detail_radius = 0.2;   // and over this one, to find rocks and steps [m]
+  double max_detail_slope = 43.0;  // [deg], no-go there. Higher, as it is measured less exactly
   double min_drop = 0.1;        // smaller hidden drops are ignored [m]
   double wall_distance = 1.0;   // a hidden drop is no-go if a no-go slope is this close [m]
   int hidden_cost = 80;         // cost of the other hidden drops
@@ -59,6 +61,10 @@ public:
   /// 0 (easy) to 100 (no-go) for each cell, or -1 where nothing is known.
   std::vector<int8_t> cost() const;
 
+  /// Rise per metre along the map's x and y of the plane fitted to the ground around a cell,
+  /// or NaN where too little was seen.
+  Eigen::Vector2d gradient(int cell) const {return gradient(cell, slope_disc_);}
+
   /// The cell at a place in the map, or nothing if that is outside the grid.
   std::optional<int> cell_at(double x, double y) const;
 
@@ -77,19 +83,18 @@ private:
   struct Offset {int x, y;};
   std::vector<Offset> disc(double radius) const;
 
+  Eigen::Vector2d gradient(int cell, const std::vector<Offset> & disc) const;
   void add_heights(const DepthImage & image);
   void add_rays(const DepthImage & image);
   double lowest_ground_before(
     const Eigen::Vector3d & camera, const Eigen::Vector2d & direction, double reach) const;
-  /// Steepest slope [rad] of the plane fitted to the ground around a cell, or NaN.
-  double slope(int cell) const;
   /// Calls visit(cell) for the cells at these offsets that are inside the grid.
   template<typename Visit>
   void around(int cell, const std::vector<Offset> & offsets, Visit visit) const;
 
   TerrainSettings settings_;
   int width_;
-  std::vector<Offset> slope_disc_, wall_disc_;
+  std::vector<Offset> slope_disc_, detail_disc_, wall_disc_;
   Eigen::Vector2i corner_ = Eigen::Vector2i::Zero();  // number of cell 0 in the map
   std::vector<double> height_;     // NaN: not seen
   std::vector<double> ray_;        // infinity: no ray

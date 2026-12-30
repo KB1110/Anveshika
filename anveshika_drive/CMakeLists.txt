@@ -17,7 +17,8 @@ find_package(tf2_eigen REQUIRED)
 find_package(tf2_ros REQUIRED)
 
 add_library(kinematics STATIC src/kinematics.cpp src/safety_stop.cpp)
-target_include_directories(kinematics PUBLIC include)
+target_include_directories(kinematics PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 target_link_libraries(kinematics PUBLIC Eigen3::Eigen)
 
 add_executable(drive_node src/drive_node.cpp)
@@ -27,6 +28,11 @@ ament_target_dependencies(drive_node
 
 install(TARGETS drive_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+# For the planner, which must not choose moves that the safety stop blocks
+install(TARGETS kinematics EXPORT export_${PROJECT_NAME} ARCHIVE DESTINATION lib)
+install(DIRECTORY include/ DESTINATION include)
+ament_export_targets(export_${PROJECT_NAME})
+ament_export_dependencies(Eigen3)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)

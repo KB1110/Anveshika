@@ -12,8 +12,8 @@ namespace anveshika_navigation
 
 struct FollowerSettings
 {
-  double speed = 0.3;            // [m/s]
-  double turn_speed = 0.6;       // [rad/s]
+  double speed = 0.15;           // [m/s]
+  double turn_speed = 0.5;       // [rad/s]
   double accel = 0.5;            // for slowing down before the end [m/s^2]
   double lookahead = 0.35;       // [m]
   double turning_radius = 0.45;  // the tightest that the rover can drive [m]

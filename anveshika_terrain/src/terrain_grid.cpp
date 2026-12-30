@@ -17,6 +17,7 @@ TerrainGrid::TerrainGrid(const TerrainSettings & settings)
 : settings_(settings),
   width_(static_cast<int>(std::lround(settings.size / settings.resolution))),
   slope_disc_(disc(settings.slope_radius)),
+  detail_disc_(disc(settings.detail_radius)),
   wall_disc_(disc(settings.wall_distance)),
   height_(width_ * width_, NONE),
   ray_(width_ * width_, FAR),
@@ -205,16 +206,16 @@ double TerrainGrid::lowest_ground_before(
   return lowest;
 }
 
-double TerrainGrid::slope(int cell) const
+Eigen::Vector2d TerrainGrid::gradient(int cell, const std::vector<Offset> & disc) const
 {
   if (std::isnan(height_[cell])) {
-    return NONE;
+    return {NONE, NONE};
   }
   int count = 0;
   Eigen::Vector3d sum = Eigen::Vector3d::Zero();
   Eigen::Matrix3d squares = Eigen::Matrix3d::Zero();
   around(
-    cell, slope_disc_, [&](int near, const Offset & offset) {
+    cell, disc, [&](int near, const Offset & offset) {
       if (!std::isnan(height_[near])) {
         // Heights relative to the middle, so that no precision is lost
         const Eigen::Vector3d point(
@@ -230,22 +231,26 @@ double TerrainGrid::slope(int cell) const
   const double det = c(0, 0) * c(1, 1) - c(0, 1) * c(0, 1);
   // Too few cells, or all in a line, do not define a plane
   if (count < 6 || det <= 0.1 * std::pow(settings_.resolution, 4)) {
-    return NONE;
+    return {NONE, NONE};
   }
-  return std::atan(
-    std::hypot(
-      c(1, 1) * c(0, 2) - c(0, 1) * c(1, 2),
-      c(0, 0) * c(1, 2) - c(0, 1) * c(0, 2)) / det);
+  return {
+    (c(1, 1) * c(0, 2) - c(0, 1) * c(1, 2)) / det,
+    (c(0, 0) * c(1, 2) - c(0, 1) * c(0, 2)) / det};
 }
 
 std::vector<int8_t> TerrainGrid::cost() const
 {
-  const double free = settings_.free_slope * DEGREE, most = settings_.max_slope * DEGREE;
+  // Part of the way from an easy slope to a no-go one
+  const auto part_of = [this](const Eigen::Vector2d & gradient, double most) {
+      const double angle = std::atan(gradient.norm()) / DEGREE;
+      return (angle - settings_.free_slope) / (most - settings_.free_slope);
+    };
   std::vector<int8_t> cost(height_.size(), UNKNOWN);
   for (size_t cell = 0; cell < cost.size(); ++cell) {
-    const double angle = slope(cell);
-    if (!std::isnan(angle)) {
-      const double part = (angle - free) / (most - free);
+    const double wide = part_of(gradient(cell), settings_.max_slope);
+    const double detail = part_of(gradient(cell, detail_disc_), settings_.max_detail_slope);
+    const double part = std::fmax(wide, detail);  // NaN only if both are
+    if (!std::isnan(part)) {
       cost[cell] = part >= 1.0 ? NO_GO : static_cast<int8_t>(std::clamp(part, 0.0, 0.99) * 100);
     }
   }

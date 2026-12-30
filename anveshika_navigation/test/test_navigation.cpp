@@ -10,6 +10,7 @@
 #include "anveshika_navigation/hybrid_astar.hpp"
 #include "anveshika_navigation/path_follower.hpp"
 #include "anveshika_navigation/planning_map.hpp"
+#include "anveshika_navigation/slip_detector.hpp"
 
 using namespace anveshika_navigation;  // NOLINT
 using Eigen::Vector2d;
@@ -18,8 +19,18 @@ using Ground = std::function<int (double x, double y)>;
 const HybridAStar PLANNER;
 const PlannerSettings SETTINGS;
 
+using Height = std::function<double (double x, double y)>;
+
+Eigen::Vector2d gradient(const Height & height, const Vector2d & p)
+{
+  constexpr double H = 0.05;
+  return {(height(p.x() + H, p.y()) - height(p.x() - H, p.y())) / (2 * H),
+    (height(p.x(), p.y() + H) - height(p.x(), p.y() - H)) / (2 * H)};
+}
+
 /// A map of 16 x 16 m around the origin.
-PlanningMap make_map(const Ground & ground, const Vector2d & goal)
+PlanningMap make_map(
+  const Ground & ground, const Vector2d & goal, const Height & height = nullptr)
 {
   CostGrid grid;
   grid.width = grid.height = 160;
@@ -27,6 +38,10 @@ PlanningMap make_map(const Ground & ground, const Vector2d & goal)
   for (int row = 0; row < grid.height; ++row) {
     for (int column = 0; column < grid.width; ++column) {
       grid.cost.push_back(ground(-7.95 + 0.1 * column, -7.95 + 0.1 * row));
+      if (height) {
+        grid.gradient.push_back(
+          gradient(height, {-7.95 + 0.1 * column, -7.95 + 0.1 * row}).cast<float>());
+      }
     }
   }
   return PlanningMap(grid, goal);
@@ -193,6 +208,127 @@ TEST(HybridAStar, KeepsAwayFromTheUnseenSideOfARock)
   }
 }
 
+/// Cost as the terrain node makes it from the steepness alone.
+Ground cost_of(const Height & height)
+{
+  return [=](double x, double y) {
+           const double slope = std::atan(gradient(height, {x, y}).norm()) * 180 / M_PI;
+           return static_cast<int>(std::clamp((slope - 20) / 20, 0.0, 1.0) * 100);
+         };
+}
+
+double most_side_slope(const Height & height, const Path & path)
+{
+  double most = 0.0;
+  for (const PathPoint & point : path.points) {
+    const Vector2d left(-std::sin(point.pose.yaw), std::cos(point.pose.yaw));
+    const double side = gradient(height, point.pose.position).dot(left);
+    most = std::max(most, std::abs(std::atan(side)) * 180 / M_PI);
+  }
+  return most;
+}
+
+/// A long ridge of 1 m high along x = 3, with sides of this steepness.
+Height ridge(double degrees)
+{
+  return [=](double x, double) {
+           return std::max(0.0, 1.0 - std::abs(x - 3) * std::tan(degrees * M_PI / 180));
+         };
+}
+
+TEST(HybridAStar, CrossesARidgeStraightAndNotAtASlant)
+{
+  // The goal is to the side, so the shortest way over would be at a slant of 45 deg
+  const Height height = ridge(30);
+  const auto path =
+    PLANNER.plan(make_map(cost_of(height), {6, 5}, height), {}, {{6, 5}, 0.0});
+  ASSERT_TRUE(path);
+  expect_drivable(*path);
+  EXPECT_LE(most_side_slope(height, *path), 25.5);
+  double least = 9.0;  // angle between the rover and uphill or downhill on the steep part
+  double sum = 0.0;
+  int on_slope = 0;
+  for (const PathPoint & point : path->points) {
+    if (gradient(height, point.pose.position).norm() > 0.5) {
+      least = std::min(least, std::abs(std::cos(point.pose.yaw)));
+      sum += std::abs(std::sin(point.pose.yaw));
+      ++on_slope;
+    }
+  }
+  ASSERT_GT(on_slope, 0);
+  EXPECT_LT(sum / on_slope, 0.35);
+}
+
+TEST(HybridAStar, LeavesAHillsideInsteadOfDrivingAlongIt)
+{
+  // The ground leans 19 deg to the side, and is flat from y = 2 on. That is no steeper than
+  // the terrain cost allows for free, so only the side slope can make the difference
+  const auto height = [](double, double y) {return 0.344 * std::min(y - 2.0, 0.0);};
+  const auto map = make_map(cost_of(height), {7, 0}, height);
+  PlannerSettings any_side_slope;
+  any_side_slope.free_side_slope = 88.0;
+  any_side_slope.max_side_slope = 89.0;
+  const auto highest = [&](const HybridAStar & planner) {
+      const auto path = planner.plan(map, {}, {{7, 0}, 0.0});
+      double y = -9.0;
+      for (const PathPoint & point : path.value().points) {
+        y = std::max(y, point.pose.position.y());
+      }
+      return y;
+    };
+  EXPECT_GT(highest(PLANNER), 1.7);
+  EXPECT_LT(highest(HybridAStar(any_side_slope)), 0.5);
+}
+
+TEST(HybridAStar, TakesTheGentleWayUpIfTheSteepOneIsNotAllowed)
+{
+  // A step of 1 m: a ramp of 30 deg for y < 2, getting gentler up to 14 deg from y = 4 on
+  const auto height = [](double x, double y) {
+      const double rise = 0.577 - (0.577 - 0.25) * std::clamp((y - 2) / 2, 0.0, 1.0);
+      return std::clamp((x - 2) * rise, 0.0, 1.0);
+    };
+  const auto map = make_map(cost_of(height), {7.5, 0}, height);
+  HybridAStar planner;
+  const auto steepest = [&](double max_climb) {
+      planner.set_max_climb(max_climb);
+      const auto path = planner.plan(map, {}, {{7.5, 0}, 0.0});
+      double most = 0.0;
+      for (const PathPoint & point : path.value().points) {
+        most = std::max(most, planner.climb(map, point.pose, point.motion));
+      }
+      return most;
+    };
+  EXPECT_GT(steepest(40), 28.0);
+  EXPECT_LE(steepest(25), 25.0);
+
+  // Down is allowed, up again is not
+  const Pose top{{7.5, 0}, M_PI};
+  EXPECT_TRUE(planner.plan(map, top, {{0, 0}, M_PI}));
+  EXPECT_NEAR(planner.climb(map, {{2.8, 0}, M_PI}, Motion::REVERSE), 30.0, 1.0);
+  planner.set_max_climb(10);
+  EXPECT_TRUE(planner.plan(map, top, {{0, 0}, M_PI}));
+  EXPECT_FALSE(planner.plan(map, {}, {{7.5, 0}, 0.0}));
+}
+
+TEST(HybridAStar, DoesNotSpinOnASteepSlope)
+{
+  // Standing on a climb of 30 deg, with the goal behind and to the side
+  const auto height = [](double x, double) {return 0.577 * x;};
+  const auto path = PLANNER.plan(make_map(cost_of(height), {-3, 1}, height), {}, {{-3, 1}, 0.0});
+  ASSERT_TRUE(path);
+  EXPECT_LE(most_side_slope(height, *path), 25.5);
+  EXPECT_LT(count(*path, Motion::SPIN), 10);
+}
+
+TEST(HybridAStar, LeavesASideSlopeThatIsTooSteep)
+{
+  const auto height = [](double x, double y) {  // 31 deg, and flat from x = 3 on
+      return 0.6 * std::clamp(y, -2.0, 2.0) * std::clamp((3.0 - x) / 2, 0.0, 1.0);
+    };
+  const auto path = PLANNER.plan(make_map(cost_of(height), {4, 0}, height), {}, {{4, 0}, 0.0});
+  EXPECT_TRUE(path);
+}
+
 TEST(HybridAStar, LeavesAnEdgeItStandsTooCloseTo)
 {
   // 0.1 m in front of the wheels
@@ -204,6 +340,36 @@ TEST(HybridAStar, LeavesAnEdgeItStandsTooCloseTo)
     EXPECT_GT(room(ditch, point.pose), std::min(before, SETTINGS.margin) - 0.02);
   }
   EXPECT_EQ(path->points[1].motion, Motion::REVERSE);
+}
+
+TEST(HybridAStar, StartsWithMovesThatTheSafetyStopAllows)
+{
+  // After a jump of the map there can be no-go cells under the rover and right beside it. The
+  // goals are such that it would rather turn or spin first
+  const auto ground = [](double x, double y) {
+      return x > 0.0 && x < 0.2 && y > -0.4 && y < 0.0 ? 100 : 0;
+    };
+  const anveshika_drive::SafetyStop safety_stop;
+  for (const Vector2d & goal : {Vector2d(4, -3), Vector2d(-1, -4), Vector2d(-4, 1)}) {
+    const auto path = PLANNER.plan(make_map(ground, goal), {}, {goal, 0.0});
+    ASSERT_TRUE(path);
+    for (size_t i = 0; i < 6; ++i) {
+      const Pose & a = path->points[i].pose, & b = path->points[i + 1].pose;
+      const Eigen::Rotation2Dd to_rover(-a.yaw);
+      std::vector<Vector2d> cells;
+      for (double x = 0.05; x < 0.2; x += 0.1) {
+        for (double y = -0.35; y < 0.0; y += 0.1) {
+          cells.push_back(to_rover * (Vector2d(x, y) - a.position));
+        }
+      }
+      const Vector2d moved = to_rover * (b.position - a.position);
+      const double turn = wrap(b.yaw - a.yaw);
+      const double speed = moved.norm() > 1e-6 ? std::copysign(0.3, moved.x()) : 0.0;
+      const double rate =
+        speed == 0.0 ? std::copysign(0.6, turn) : turn / moved.norm() * std::abs(speed);
+      EXPECT_GT(safety_stop.allowed({speed, 0.0, rate}, cells), 0.5) << goal << " " << i;
+    }
+  }
 }
 
 TEST(HybridAStar, GoalsOutsideTheMapAndOnNoGoGround)
@@ -252,6 +418,51 @@ double follow(const Path & path, Pose & pose)
   }
   EXPECT_EQ(follower.state(), PathFollower::State::FINISHED);
   return farthest;
+}
+
+TEST(SlipDetector, TellsSlippingFromDriving)
+{
+  for (const double grip : {1.0, 0.7, 0.3, 0.0}) {
+    SlipDetector detector;
+    bool slipped = false;
+    for (int i = 0; i < 500; ++i) {  // 3 m at the wheels, with a position that jumps about
+      const double jump = i % 20 < 10 ? 0.05 : -0.05;
+      slipped = detector.update({0.006 * i * grip + jump, 0.0}, 0.006) || slipped;
+    }
+    EXPECT_EQ(slipped, grip < 0.5) << grip;
+  }
+}
+
+TEST(GripDetector, WaitsForMoreThanAMoment)
+{
+  const auto slips = [](double grip, double bad_for) {
+      GripDetector detector;
+      bool slipped = false;
+      for (double rolled = 0.0; rolled < 3.0; rolled += 0.003) {
+        const bool bad = std::fmod(rolled, 1.0) < bad_for;
+        slipped = detector.update(bad ? grip : 1.0, 0.003) || slipped;
+      }
+      return slipped;
+    };
+  EXPECT_TRUE(slips(0.1, 0.35));
+  EXPECT_FALSE(slips(0.1, 0.25));
+  EXPECT_FALSE(slips(0.6, 1.0));
+}
+
+TEST(SlipDetector, TellsStuckBelowACrestFromCrossingIt)
+{
+  const auto slips = [](double blind_for, bool nose_up) {
+      BlindClimbDetector detector;
+      bool slipped = false;
+      for (double rolled = 0.0; rolled < 3.0; rolled += 0.006) {
+        const bool blind = rolled > 1.0 && rolled < 1.0 + blind_for;
+        slipped = detector.update(blind, nose_up, 0.006) || slipped;
+      }
+      return slipped;
+    };
+  EXPECT_FALSE(slips(0.9, true));
+  EXPECT_TRUE(slips(1.5, true));
+  EXPECT_FALSE(slips(1.5, false));  // blind on the level, for another reason
 }
 
 TEST(PathFollower, StaysOnThePathAndEndsAtTheGoal)

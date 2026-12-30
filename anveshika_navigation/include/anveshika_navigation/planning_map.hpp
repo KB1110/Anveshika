@@ -18,6 +18,8 @@ struct CostGrid
   int width = 0;                                       // cells along x
   int height = 0;                                      // cells along y
   std::vector<int8_t> cost;                            // row by row
+  // Rise per metre along x and y for each cell, NaN where unknown. Empty if all is unknown
+  std::vector<Eigen::Vector2f> gradient;
 };
 
 constexpr int8_t NO_GO = 100;
@@ -32,8 +34,14 @@ public:
   /// Cost at a place. Outside the map it is unknown.
   int8_t cost(const Eigen::Vector2d & place) const;
 
+  /// Rise per metre along x and y; zero where it is unknown.
+  Eigen::Vector2d gradient(const Eigen::Vector2d & place) const;
+
   /// Distance to the nearest no-go ground, or MAX_DISTANCE if that is farther [m].
   double distance(const Eigen::Vector2d & place) const;
+
+  /// The middles of the no-go cells within a distance of a place.
+  std::vector<Eigen::Vector2d> no_go_around(const Eigen::Vector2d & place, double distance) const;
 
   int width() const {return grid_.width;}
   int height() const {return grid_.height;}
