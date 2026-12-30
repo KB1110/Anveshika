@@ -1,0 +1,16 @@
+stm32:
+  ros__parameters:
+    # Pins 8 and 10 of the Jetson's 40-pin header, as seen from Linux. A USB serial adapter
+    # would be /dev/ttyUSB0 or similar
+    port: /dev/ttyTHS1
+
+    # How the BNO055 is turned relative to the body (x forward, y left, z up): roll, pitch,
+    # yaw [deg]. With the rover level, imu must show about +9.8 for z
+    imu_mounting: [0.0, 0.0, 0.0]
+
+    # Reported with each reading. The same figures as in the simulation
+    heading_stddev_deg: 2.5     # BNO055 datasheet, fully calibrated
+    tilt_stddev_deg: 0.5        # assumed
+    gyro_stddev: 0.00138        # [rad/s]
+    accel_stddev: 0.0116        # [m/s^2]
+    mag_stddev: 6.0e-7          # [T]

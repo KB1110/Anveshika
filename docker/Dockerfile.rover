@@ -1,0 +1,45 @@
+# ROS 2 Jazzy for the real rover (Jetson Orin Nano): the packages of docker/Dockerfile without
+# the simulator and rviz, plus the camera and lidar drivers.
+# Build it on the rover:  docker build -t anveshika:rover -f docker/Dockerfile.rover docker
+FROM ros:jazzy-ros-base AS base
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-jazzy-cartographer-ros \
+      ros-jazzy-message-filters \
+      ros-jazzy-octomap-server \
+      ros-jazzy-robot-localization \
+      ros-jazzy-robot-state-publisher \
+      ros-jazzy-rtabmap-odom \
+      ros-jazzy-teleop-twist-keyboard \
+      ros-jazzy-xacro \
+    && rm -rf /var/lib/apt/lists/*
+
+# Depth camera
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-jazzy-realsense2-camera \
+    && rm -rf /var/lib/apt/lists/*
+
+# Lidar. There is no Ubuntu package for its driver, so build fixed versions of it and its library
+FROM base AS ydlidar
+RUN git clone https://github.com/YDLIDAR/YDLidar-SDK.git /tmp/lidar/sdk \
+ && git -C /tmp/lidar/sdk checkout -q bb4296c870efbcc63b9a3c0fb683c258a9e1a1b3 \
+ && git clone https://github.com/YDLIDAR/ydlidar_ros2_driver.git /tmp/lidar/driver \
+ && git -C /tmp/lidar/driver checkout -q 632e8094b7707443d3930d9e6ab9a94b9396b4c6 \
+ && . /opt/ros/jazzy/setup.sh \
+ && cmake -S /tmp/lidar/sdk -B /tmp/lidar/build -DCMAKE_BUILD_TYPE=Release \
+      -DBUILD_EXAMPLES=OFF -DBUILD_TEST=OFF \
+ && cmake --build /tmp/lidar/build -j4 && cmake --install /tmp/lidar/build \
+ && cd /tmp/lidar/driver \
+ && colcon build --merge-install --install-base /opt/ydlidar --cmake-args -DCMAKE_BUILD_TYPE=Release
+
+FROM base
+COPY --from=ydlidar /opt/ydlidar /opt/ydlidar
+
+# The base image already has an "ubuntu" user with uid/gid 1000, as the first user on a Jetson
+RUN echo 'source /opt/ros/jazzy/setup.bash' >> /home/ubuntu/.bashrc \
+ && echo 'source /opt/ydlidar/local_setup.bash' >> /home/ubuntu/.bashrc \
+ && echo '[ -f /ws/install/setup.bash ] && source /ws/install/setup.bash' >> /home/ubuntu/.bashrc \
+ && mkdir -p /ws/src && chown -R ubuntu:ubuntu /ws
+
+USER ubuntu
+WORKDIR /ws

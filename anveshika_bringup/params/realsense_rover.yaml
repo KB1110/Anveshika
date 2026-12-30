@@ -1,0 +1,18 @@
+# Real D435i. The launch file gives it the simulated camera's topic names
+realsense_d435i:
+  ros__parameters:
+    camera_name: realsense_d435i    # frames are called realsense_d435i_color_optical_frame etc.
+    publish_tf: false               # they are in the rover's model
+    enable_color: true
+    enable_depth: true
+    enable_infra1: false
+    enable_infra2: false
+    enable_gyro: false              # the BNO055 is used instead
+    enable_accel: false
+    enable_sync: true               # colour and depth with the same time stamp
+    # Also publish the depth as seen by the colour camera, for visual odometry. The map is made
+    # from the full depth image, which sees more: 87 by 58 degrees, not 69 by 42
+    align_depth.enable: true
+    # Wide pictures: at 640x480 the colour camera's view is cut to 55 degrees
+    rgb_camera.color_profile: 848x480x30
+    depth_module.depth_profile: 848x480x30

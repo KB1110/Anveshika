@@ -13,7 +13,7 @@ exec docker run --rm "${TTY[@]}" --network host --ipc host --gpus all \
   -e NVIDIA_DRIVER_CAPABILITIES=all \
   -e __NV_PRIME_RENDER_OFFLOAD=1 -e __GLX_VENDOR_LIBRARY_NAME=nvidia \
   -e __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json \
-  -e DISPLAY -e QT_X11_NO_MITSHM=1 -v /tmp/.X11-unix:/tmp/.X11-unix \
+  -e ROS_DOMAIN_ID -e DISPLAY -e QT_X11_NO_MITSHM=1 -v /tmp/.X11-unix:/tmp/.X11-unix \
   -v "$WS":/ws -v "$REPO":/ws/src/Anveshika \
   anveshika:jazzy bash -c \
   'source /opt/ros/jazzy/setup.bash; [ -f install/setup.bash ] && source install/setup.bash; exec "${@:-bash}"' bash "$@"
