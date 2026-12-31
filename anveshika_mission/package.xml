@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>Fetches samples and drops them into the container, without help</description>
   <maintainer email="kartikbakshi10@gmail.com">kb</maintainer>
-  <license>TODO: License declaration</license>
+  <license>GPL-3.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

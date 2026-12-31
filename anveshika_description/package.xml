@@ -3,9 +3,9 @@
 <package format="3">
   <name>anveshika_description</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>Model of the rover with its arm, lidar, depth camera and IMU</description>
   <maintainer email="kartikbakshi10@gmail.com">kb</maintainer>
-  <license>TODO: License declaration</license>
+  <license>GPL-3.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

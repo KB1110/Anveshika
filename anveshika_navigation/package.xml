@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>Plans a path over the terrain map with hybrid A* and drives to a goal</description>
   <maintainer email="kartikbakshi10@gmail.com">kb</maintainer>
-  <license>TODO: License declaration</license>
+  <license>GPL-3.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

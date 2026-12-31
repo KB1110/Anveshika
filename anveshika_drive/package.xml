@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>Drive control in ackermann, omni and differential modes, and wheel odometry</description>
   <maintainer email="kartikbakshi10@gmail.com">kb</maintainer>
-  <license>TODO: License declaration</license>
+  <license>GPL-3.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
