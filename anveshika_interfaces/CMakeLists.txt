@@ -10,6 +10,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   action/DriveTo.action
   action/Pick.action
   action/Place.action
+  msg/ArmJog.msg
   msg/Cylinder.msg
   DEPENDENCIES geometry_msgs std_msgs)
 

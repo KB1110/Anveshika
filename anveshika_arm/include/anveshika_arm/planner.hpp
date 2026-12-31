@@ -72,6 +72,10 @@ public:
   Planner(const ArmModel & model, const Boxes & rover, const PlannerSettings & settings);
 
   const Angles & stowed() const {return settings_.stowed;}
+  const ArmModel & model() const {return model_;}
+
+  /// Whether the arm and what it holds keep away from the rover, wherever the ground is.
+  bool is_clear(const Angles & angles, const std::optional<Held> & held, double claw) const;
 
   /// Empty if the sample cannot be reached.
   std::optional<PickPlan> pick(const Angles & from, const Cylinder & sample) const;

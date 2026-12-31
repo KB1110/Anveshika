@@ -146,6 +146,12 @@ bool Planner::is_clear(const Angles & angles, const Surroundings & around) const
   return true;
 }
 
+bool Planner::is_clear(
+  const Angles & angles, const std::optional<Held> & held, double claw) const
+{
+  return is_clear(angles, Surroundings{NOTHING_BELOW, {}, held ? &*held : nullptr, claw});
+}
+
 bool Planner::is_clear(const std::vector<Angles> & path, const Surroundings & around) const
 {
   return std::all_of(

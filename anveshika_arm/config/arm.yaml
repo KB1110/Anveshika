@@ -9,6 +9,7 @@ arm:
     claw_closed: -0.2     # [rad], beyond the sample's surface, so that the servo presses on it
     claw_time: 1.0        # [s], to open or close
     joint_speed: 0.8      # [rad/s]
+    jog_speed: 0.5        # [rad/s], by hand
     hand_speed: 0.1       # [m/s], near the sample
     settle_time: 0.5      # [s], to wait at the end of a motion
 

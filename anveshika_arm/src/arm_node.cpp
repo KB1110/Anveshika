@@ -5,8 +5,11 @@
 //
 // Actions: ~/pick and ~/place. Services: ~/stow, which also stops what the arm is doing, and
 // ~/release, which opens and closes the claw where it is, for when it missed the sample.
+// Topic: ~/jog moves the arm by hand, and also stops what it is doing.
 // Publishes a joint angle [rad] for each servo: arm/<joint> and arm/claw.
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -18,6 +21,7 @@
 #include "anveshika_arm/planner.hpp"
 #include "anveshika_interfaces/action/pick.hpp"
 #include "anveshika_interfaces/action/place.hpp"
+#include "anveshika_interfaces/msg/arm_jog.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
 #include "std_msgs/msg/float64.hpp"
@@ -32,7 +36,12 @@ namespace anveshika_arm
 
 using anveshika_interfaces::action::Pick;
 using anveshika_interfaces::action::Place;
+using anveshika_interfaces::msg::ArmJog;
 using std_msgs::msg::Float64;
+
+constexpr double PERIOD = 0.02;    // [s]
+// How far ahead of the arm its target by hand may be [rad], so that it stops soon after the key
+constexpr double JOG_LEAD = 0.09;
 
 class ArmNode : public rclcpp::Node
 {
@@ -40,6 +49,7 @@ public:
   ArmNode()
   : Node("arm"),
     settle_time_(declare_parameter("settle_time", 0.5)),
+    jog_speed_(declare_parameter("jog_speed", 0.5)),
     tf_(get_clock()),
     tf_listener_(tf_)
   {
@@ -52,6 +62,8 @@ public:
       "robot_description", rclcpp::QoS(1).transient_local(),
       [this](const std_msgs::msg::String & msg) {on_description(msg.data);});
 
+    jog_subscription_ = create_subscription<ArmJog>(
+      "~/jog", 10, [this](const ArmJog & msg) {on_jog(msg);});
     pick_server_ = serve<Pick>(
       "~/pick", [this](const Pick::Goal & goal) {return start_pick(goal);});
     place_server_ = serve<Place>(
@@ -72,7 +84,7 @@ public:
         response->message = motion_.empty() ? start_release() : "The arm is busy";
       });
     timer_ = rclcpp::create_timer(
-      this, get_clock(), rclcpp::Duration::from_seconds(0.02), [this]() {on_timer();});
+      this, get_clock(), rclcpp::Duration::from_seconds(PERIOD), [this]() {on_timer();});
   }
 
 private:
@@ -225,6 +237,48 @@ private:
         {"Closing the claw", here, settings_.claw_closed, settings_.claw_time}});
   }
 
+  void on_jog(const ArmJog & msg)
+  {
+    const Angles change(msg.joints.data());
+    if (!planner_ || !change.allFinite() || !std::isfinite(msg.claw)) {
+      return;
+    }
+    finish(false, "Stopped by hand");
+    if (change.isZero(0.0) && msg.claw == 0.0) {
+      jog_target_.reset();
+      return;
+    }
+    if (msg.claw != 0.0) {
+      claw_ = std::clamp(claw_ + msg.claw, settings_.claw_closed, settings_.claw_open);
+      if (msg.claw > 0.0) {
+        held_.reset();
+        next_held_.reset();
+      }
+    }
+    const ArmModel & model = planner_->model();
+    Angles target = jog_target_.value_or(angles_) + change;
+    target = target.cwiseMax(angles_ - Angles::Constant(JOG_LEAD))
+      .cwiseMin(angles_ + Angles::Constant(JOG_LEAD));
+    target = target.cwiseMax(model.lower).cwiseMin(model.upper);
+    // If it touches the rover already, let it get away
+    if (planner_->is_clear(angles_, held_, claw_) && !planner_->is_clear(target, held_, claw_)) {
+      RCLCPP_WARN_THROTTLE(
+        get_logger(), *get_clock(), 3000, "The arm would hit the rover there");
+      return;
+    }
+    jog_target_ = target;
+  }
+
+  void follow_jog()
+  {
+    const double most = jog_speed_ * PERIOD;
+    const Angles left = *jog_target_ - angles_;
+    angles_ += left.cwiseMax(Angles::Constant(-most)).cwiseMin(Angles::Constant(most));
+    if (left.cwiseAbs().maxCoeff() <= most) {
+      jog_target_.reset();
+    }
+  }
+
   std::optional<Eigen::Isometry3d> transform(const std::string & frame) const
   {
     try {
@@ -240,6 +294,7 @@ private:
     if (!motion) {
       return "Found no clear way for the arm";
     }
+    jog_target_.reset();
     motion_ = std::move(*motion);
     index_ = 0;
     step_started_.reset();
@@ -254,6 +309,8 @@ private:
       } else {
         follow(now());
       }
+    } else if (jog_target_) {
+      follow_jog();
     }
     for (int i = 0; i < JOINT_COUNT; ++i) {
       publish(*joint_publishers_[i], angles_[i]);
@@ -317,13 +374,14 @@ private:
 
   PlannerSettings settings_;
   Boxes rover_;
-  const double settle_time_;
+  const double settle_time_, jog_speed_;  // [s], [rad/s]
   std::optional<Planner> planner_;
 
   Angles angles_;  // sent to the servos
   double claw_;
   std::optional<Held> held_, next_held_;
   Motion motion_;  // empty while the arm rests
+  std::optional<Angles> jog_target_;  // while it is moved by hand
   size_t index_ = 0;
   std::optional<rclcpp::Time> step_started_;
   std::function<void(bool, const std::string &)> finish_goal_;
@@ -335,6 +393,7 @@ private:
   std::array<rclcpp::Publisher<Float64>::SharedPtr, JOINT_COUNT> joint_publishers_;
   rclcpp::Publisher<Float64>::SharedPtr claw_publisher_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr description_subscription_;
+  rclcpp::Subscription<ArmJog>::SharedPtr jog_subscription_;
   rclcpp_action::Server<Pick>::SharedPtr pick_server_;
   rclcpp_action::Server<Place>::SharedPtr place_server_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stow_service_, release_service_;
