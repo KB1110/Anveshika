@@ -79,7 +79,9 @@ This is the Gazebo URDF model for the Intel RealSense D435i camera
             <mean>0.0</mean>
             <stddev>0.007</stddev>
           </noise>
-          <optical_frame_id>${color_optical_frame}</optical_frame_id>
+          <!-- All pictures are taken from the place of the depth camera, so that depth and colour
+               are aligned. The real colour camera is 15 mm to the left of it -->
+          <optical_frame_id>${depth_optical_frame}</optical_frame_id>
           <camera_info_topic>${camera_name}/color/camera_info</camera_info_topic>
         </camera>
         <always_on>1</always_on>

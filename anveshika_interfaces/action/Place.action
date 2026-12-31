@@ -1,0 +1,9 @@
+# Drop what the claw holds into an open round container
+geometry_msgs/PointStamped rim  # the middle of its opening
+float64 diameter                # [m]
+float64 height                  # [m]
+---
+bool success
+string message
+---
+string stage

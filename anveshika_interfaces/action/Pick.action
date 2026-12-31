@@ -1,0 +1,9 @@
+# Pick up a cylinder
+geometry_msgs/PoseStamped sample  # its middle, with z along its length
+float64 diameter                  # [m]
+float64 length                    # [m]
+---
+bool success                      # the arm made the motion. It cannot feel whether it holds
+string message                    # the sample
+---
+string stage

@@ -15,6 +15,13 @@
       <joint_name>back_left_wheel_joint</joint_name>
       <joint_name>front_right_wheel_joint</joint_name>
       <joint_name>back_right_wheel_joint</joint_name>
+      <joint_name>arm_base_joint</joint_name>
+      <joint_name>arm_shoulder_joint</joint_name>
+      <joint_name>arm_elbow_joint</joint_name>
+      <joint_name>arm_wrist_pitch_joint</joint_name>
+      <joint_name>arm_wrist_roll_joint</joint_name>
+      <joint_name>arm_left_finger_joint</joint_name>
+      <joint_name>arm_right_finger_joint</joint_name>
       <topic>/joint_states</topic>
     </plugin>
 
@@ -48,6 +55,21 @@
     <xacro:wheel_control wheel="back_left" bogie="left_bogie"/>
     <xacro:wheel_control wheel="front_right" bogie="right_bogie"/>
     <xacro:wheel_control wheel="back_right" bogie="right_bogie"/>
+
+    <!-- The arm's servos, commanded by arm_servos in anveshika_bringup -->
+    <xacro:macro name="arm_servo" params="joint topic">
+      <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+        <joint_name>arm_${joint}_joint</joint_name>
+        <topic>arm/${topic}/speed</topic>
+      </plugin>
+    </xacro:macro>
+    <xacro:arm_servo joint="base" topic="base"/>
+    <xacro:arm_servo joint="shoulder" topic="shoulder"/>
+    <xacro:arm_servo joint="elbow" topic="elbow"/>
+    <xacro:arm_servo joint="wrist_pitch" topic="wrist_pitch"/>
+    <xacro:arm_servo joint="wrist_roll" topic="wrist_roll"/>
+    <!-- One servo moves both fingers: the right one mimics the left one -->
+    <xacro:arm_servo joint="left_finger" topic="claw"/>
   </gazebo>
 
 </robot>

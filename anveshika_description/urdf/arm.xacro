@@ -1,0 +1,166 @@
+<?xml version="1.1"?>
+
+<!-- The arm: base, shoulder, elbow, wrist roll and wrist pitch joints, and a claw.
+
+     With all joints at 0 it points straight up. Positive angles of the shoulder, elbow and wrist
+     pitch lean it forward. arm_node in anveshika_arm reads the lengths and limits from here. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+    <!-- From the real arm, approximately -->
+    <xacro:property name="shoulder_height" value="0.10" />  <!-- above the box -->
+    <xacro:property name="upper_arm_length" value="0.30" />
+    <xacro:property name="forearm_length" value="0.30" />
+    <xacro:property name="hand_length" value="0.15" />      <!-- wrist to fingertips -->
+    <xacro:property name="arm_torque" value="10.8" />       <!-- [N m], 110 kg cm servos -->
+    <xacro:property name="claw_torque" value="1.0" />       <!-- [N m], MG995 -->
+
+    <xacro:property name="arm_x" value="0.09" />            <!-- halfway from the box's middle to its front -->
+
+    <!-- Assumed: its weights, and the claw's shape -->
+    <xacro:property name="arm_joint_speed" value="1.5" />   <!-- [rad/s] -->
+    <xacro:property name="finger_length" value="0.095" />
+    <xacro:property name="finger_height" value="0.03" />
+    <xacro:property name="grasp_radius" value="0.025" />    <!-- of the sample -->
+    <xacro:property name="grasp_to_tip" value="0.02" />     <!-- short, to grip what lies on the ground -->
+    <xacro:property name="pad_angle" value="${radians(30)}" />
+    <xacro:property name="knuckle_y" value="0.031" />
+    <xacro:property name="roll_offset" value="0.03" />      <!-- wrist roll to wrist pitch joint -->
+
+    <!-- The middle of each pad, from the middle of the sample or the knuckle -->
+    <xacro:property name="pad_y" value="${(grasp_radius + 0.004) * cos(pad_angle) - knuckle_y}" />
+    <xacro:property name="pad_z" value="${(grasp_radius + 0.004) * sin(pad_angle)}" />
+    <xacro:property name="grasp_z" value="${finger_length - grasp_to_tip}" />
+
+    <xacro:macro name="box_inertia" params="m x y z">
+        <inertia ixx="${m * (y * y + z * z) / 12}" ixy="0" ixz="0"
+                 iyy="${m * (x * x + z * z) / 12}" iyz="0" izz="${m * (x * x + y * y) / 12}"/>
+    </xacro:macro>
+
+    <!-- A box that starts at its joint and reaches along z -->
+    <xacro:macro name="arm_link" params="name mass x y length start:=0 rgba:='0.25 0.25 0.28 1'">
+        <link name="${name}">
+            <visual>
+                <origin xyz="0 0 ${start + length / 2}"/>
+                <geometry><box size="${x} ${y} ${length}"/></geometry>
+                <material name="${name}_colour"><color rgba="${rgba}"/></material>
+            </visual>
+            <collision>
+                <origin xyz="0 0 ${start + length / 2}"/>
+                <geometry><box size="${x} ${y} ${length}"/></geometry>
+            </collision>
+            <inertial>
+                <origin xyz="0 0 ${start + length / 2}"/>
+                <mass value="${mass}"/>
+                <xacro:box_inertia m="${mass}" x="${x}" y="${y}" z="${length}"/>
+            </inertial>
+        </link>
+    </xacro:macro>
+
+    <xacro:macro name="arm_joint" params="name parent child z axis lower upper">
+        <joint name="${name}" type="revolute">
+            <parent link="${parent}"/>
+            <child link="${child}"/>
+            <origin xyz="0 0 ${z}"/>
+            <axis xyz="${axis}"/>
+            <limit lower="${radians(lower)}" upper="${radians(upper)}"
+                   effort="${arm_torque}" velocity="${arm_joint_speed}"/>
+        </joint>
+    </xacro:macro>
+
+    <!-- The servos turn 180 degrees. The elbow cannot fold up completely. The shoulder's servo sits
+         20 degrees farther forward on its shaft than at first, when it only leaned forward to
+         level. Otherwise the claw does not reach samples that lie on the ground -->
+    <joint name="arm_base_joint" type="revolute">
+        <parent link="base_link"/>
+        <child link="arm_turret"/>
+        <origin xyz="${arm_x} 0 0.11"/>
+        <axis xyz="0 0 1"/>
+        <limit lower="${radians(-90)}" upper="${radians(90)}"
+               effort="${arm_torque}" velocity="${arm_joint_speed}"/>
+    </joint>
+    <xacro:arm_link name="arm_turret" mass="0.35" x="0.07" y="0.07" start="0.005"
+                    length="${shoulder_height - 0.03}"/>
+    <xacro:arm_joint name="arm_shoulder_joint" parent="arm_turret" child="arm_upper"
+                     z="${shoulder_height}" axis="0 1 0" lower="-70" upper="110"/>
+    <xacro:arm_link name="arm_upper" mass="0.40" x="0.04" y="0.05" length="${upper_arm_length}"
+                    rgba="0.8 0.8 0.82 1"/>
+    <xacro:arm_joint name="arm_elbow_joint" parent="arm_upper" child="arm_forearm"
+                     z="${upper_arm_length}" axis="0 1 0" lower="0" upper="165"/>
+    <xacro:arm_link name="arm_forearm" mass="0.35" x="0.04" y="0.04" length="${forearm_length - roll_offset}"
+                    rgba="0.8 0.8 0.82 1"/>
+    <xacro:arm_joint name="arm_wrist_roll_joint" parent="arm_forearm" child="arm_wrist"
+                     z="${forearm_length - roll_offset}" axis="0 0 1" lower="-90" upper="90"/>
+    <xacro:arm_link name="arm_wrist" mass="0.12" x="0.04" y="0.04" length="${roll_offset}"/>
+    <xacro:arm_joint name="arm_wrist_pitch_joint" parent="arm_wrist" child="arm_hand"
+                     z="${roll_offset}" axis="0 1 0" lower="-90" upper="90"/>
+    <xacro:arm_link name="arm_hand" mass="0.12" x="0.03" y="0.07"
+                    length="${hand_length - finger_length}"/>
+
+    <!-- One servo moves both fingers through gears. At 0 they just touch a sample with grasp_radius,
+         positive is open. Each finger is a bar with two pads that cradle the sample, as flat
+         fingers let it slip out -->
+    <xacro:macro name="finger_part" params="side y z angle thickness length">
+        <visual>
+            <origin xyz="0 ${y} ${z}" rpy="${angle} 0 0"/>
+            <geometry><box size="${finger_height} ${thickness} ${length}"/></geometry>
+            <material name="finger_colour"><color rgba="0.25 0.25 0.28 1"/></material>
+        </visual>
+        <collision>
+            <origin xyz="0 ${y} ${z}" rpy="${angle} 0 0"/>
+            <geometry><box size="${finger_height} ${thickness} ${length}"/></geometry>
+        </collision>
+    </xacro:macro>
+
+    <xacro:macro name="finger" params="side sign **gears">
+        <joint name="arm_${side}_finger_joint" type="revolute">
+            <parent link="arm_hand"/>
+            <child link="arm_${side}_finger"/>
+            <origin xyz="0 ${sign * knuckle_y} ${hand_length - finger_length}"/>
+            <axis xyz="${-sign} 0 0"/>
+            <limit lower="${radians(-15)}" upper="${radians(40)}"
+                   effort="${claw_torque}" velocity="${arm_joint_speed}"/>
+            <xacro:insert_block name="gears"/>
+        </joint>
+        <link name="arm_${side}_finger">
+            <xacro:finger_part side="${side}" y="${sign * 0.004}" z="0.0275" angle="0"
+                               thickness="0.01" length="0.055"/>
+            <xacro:finger_part side="${side}" y="${sign * pad_y}" z="${grasp_z - pad_z}"
+                               angle="${sign * -pad_angle}" thickness="0.008" length="0.028"/>
+            <xacro:finger_part side="${side}" y="${sign * pad_y}" z="${grasp_z + pad_z}"
+                               angle="${sign * pad_angle}" thickness="0.008" length="0.014"/>
+            <inertial>
+                <origin xyz="0 0 ${finger_length / 2}"/>
+                <mass value="0.03"/>
+                <xacro:box_inertia m="0.03" x="${finger_height}" y="0.012" z="${finger_length}"/>
+            </inertial>
+        </link>
+        <gazebo reference="arm_${side}_finger">
+            <!-- Rubber pads. This physics engine only knows the settings called bullet -->
+            <collision><surface><friction><bullet>
+                <friction>1.0</friction>
+                <friction2>1.0</friction2>
+            </bullet></friction></surface></collision>
+        </gazebo>
+    </xacro:macro>
+    <xacro:finger side="left" sign="1">
+        <gears/>
+    </xacro:finger>
+    <xacro:finger side="right" sign="-1">
+        <gears><mimic joint="arm_left_finger_joint"/></gears>
+    </xacro:finger>
+
+    <!-- The middle of what the fingers hold -->
+    <joint name="arm_grasp_joint" type="fixed">
+        <parent link="arm_hand"/>
+        <child link="arm_grasp"/>
+        <origin xyz="0 0 ${hand_length - grasp_to_tip}"/>
+    </joint>
+    <link name="arm_grasp"/>
+    <joint name="arm_tip_joint" type="fixed">
+        <parent link="arm_hand"/>
+        <child link="arm_tip"/>
+        <origin xyz="0 0 ${hand_length}"/>
+    </joint>
+    <link name="arm_tip"/>
+
+</robot>

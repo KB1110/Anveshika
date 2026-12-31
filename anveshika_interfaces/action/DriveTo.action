@@ -1,0 +1,7 @@
+# Drive to a pose over the terrain map
+geometry_msgs/PoseStamped goal
+---
+bool success
+string message
+---
+float64 distance  # left, in a straight line [m]

@@ -15,10 +15,14 @@
     <xacro:property name="tyre_stiffness" value="8000" />  <!-- [N/m] per contact point -->
     <xacro:property name="tyre_damping" value="150" />     <!-- [N s/m] per contact point -->
 
-    <!-- As on the real rover: about 10 kg in total, with the box balanced a little below its
-         centre. The box reaches from z = -0.014 to 0.110 -->
-    <xacro:property name="body_mass" value="4.63" />
+    <!-- As on the real rover: about 10 kg in total, assumed to include 1.4 kg for the arm. The box
+         balances a little below its centre, and reaches from z = -0.014 to 0.110 -->
+    <xacro:property name="body_mass" value="3.23" />
     <xacro:property name="body_cg_z" value="0.03" />
+
+    <!-- Down, to see the ground near the arm's reach. The horizon stays in view. The real camera
+         must have the same tilt: SLAM and the arm rely on it -->
+    <xacro:property name="camera_tilt" value="${radians(20)}" />
 
     <link name="base_footprint"/>
 
@@ -69,7 +73,7 @@
         <parent link="base_link"/>
         <child link="realsense_d435i_bottom_screw_frame"/>
 
-        <origin xyz="0.17 0 0.11" rpy="0 0 0"/>
+        <origin xyz="0.17 0 0.11" rpy="0 ${camera_tilt} 0"/>
     </joint>
 
     <xacro:sensor_d435i name="realsense_d435i"
