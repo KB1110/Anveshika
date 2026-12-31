@@ -1,0 +1,214 @@
+<?xml version="1.0" ?>
+<!-- 30 cm wide and high, open at the top. Its wall is made of boxes, as a hollow cylinder has no
+     collision shape -->
+<sdf version="1.9">
+  <model name="blue_container">
+    <static>true</static>
+    <link name="link">
+      <collision name="bottom">
+        <pose>0 0 0.004 0 0 0</pose>
+        <geometry><cylinder><radius>0.146</radius><length>0.008</length></cylinder></geometry>
+      </collision>
+      <visual name="bottom">
+        <pose>0 0 0.004 0 0 0</pose>
+        <geometry><cylinder><radius>0.146</radius><length>0.008</length></cylinder></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_0">
+        <pose>0.1460 0.0000 0.15 0 0 0.0000</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_0">
+        <pose>0.1460 0.0000 0.15 0 0 0.0000</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_1">
+        <pose>0.1349 0.0559 0.15 0 0 0.3927</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_1">
+        <pose>0.1349 0.0559 0.15 0 0 0.3927</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_2">
+        <pose>0.1032 0.1032 0.15 0 0 0.7854</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_2">
+        <pose>0.1032 0.1032 0.15 0 0 0.7854</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_3">
+        <pose>0.0559 0.1349 0.15 0 0 1.1781</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_3">
+        <pose>0.0559 0.1349 0.15 0 0 1.1781</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_4">
+        <pose>0.0000 0.1460 0.15 0 0 1.5708</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_4">
+        <pose>0.0000 0.1460 0.15 0 0 1.5708</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_5">
+        <pose>-0.0559 0.1349 0.15 0 0 1.9635</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_5">
+        <pose>-0.0559 0.1349 0.15 0 0 1.9635</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_6">
+        <pose>-0.1032 0.1032 0.15 0 0 2.3562</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_6">
+        <pose>-0.1032 0.1032 0.15 0 0 2.3562</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_7">
+        <pose>-0.1349 0.0559 0.15 0 0 2.7489</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_7">
+        <pose>-0.1349 0.0559 0.15 0 0 2.7489</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_8">
+        <pose>-0.1460 0.0000 0.15 0 0 3.1416</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_8">
+        <pose>-0.1460 0.0000 0.15 0 0 3.1416</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_9">
+        <pose>-0.1349 -0.0559 0.15 0 0 3.5343</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_9">
+        <pose>-0.1349 -0.0559 0.15 0 0 3.5343</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_10">
+        <pose>-0.1032 -0.1032 0.15 0 0 3.9270</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_10">
+        <pose>-0.1032 -0.1032 0.15 0 0 3.9270</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_11">
+        <pose>-0.0559 -0.1349 0.15 0 0 4.3197</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_11">
+        <pose>-0.0559 -0.1349 0.15 0 0 4.3197</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_12">
+        <pose>-0.0000 -0.1460 0.15 0 0 4.7124</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_12">
+        <pose>-0.0000 -0.1460 0.15 0 0 4.7124</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_13">
+        <pose>0.0559 -0.1349 0.15 0 0 5.1051</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_13">
+        <pose>0.0559 -0.1349 0.15 0 0 5.1051</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_14">
+        <pose>0.1032 -0.1032 0.15 0 0 5.4978</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_14">
+        <pose>0.1032 -0.1032 0.15 0 0 5.4978</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_15">
+        <pose>0.1349 -0.0559 0.15 0 0 5.8905</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+      </collision>
+      <visual name="wall_15">
+        <pose>0.1349 -0.0559 0.15 0 0 5.8905</pose>
+        <geometry><box><size>0.008 0.06 0.3</size></box></geometry>
+        <material>
+          <ambient>0.05 0.15 0.8 1</ambient>
+          <diffuse>0.05 0.15 0.8 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

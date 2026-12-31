@@ -33,7 +33,13 @@ def generate_launch_description():
         argument(
             'slam', 'none', 'Also start SLAM, 2d is without the camera and for flat ground only',
             choices=['none', '2d', '3d']),
+        argument(
+            'arm', 'false', 'Also start the arm if true. It moves at once: fold it up by hand '
+            'before, see anveshika_hardware/README.md'),
         argument('navigation', 'false', 'Also start the navigator if true. Needs slam:=3d'),
+        argument(
+            'mission', 'false', 'Also start the detector and the mission node if true. Needs '
+            'navigation:=true arm:=true'),
 
         Node(
             package='robot_state_publisher',
@@ -59,6 +65,14 @@ def generate_launch_description():
             executable='drive_node',
             name='drive',
             parameters=[share('anveshika_drive', 'config', 'drive.yaml')],
+            output='screen',
+        ),
+        Node(
+            package='anveshika_arm',
+            executable='arm_node',
+            name='arm',
+            parameters=[share('anveshika_arm', 'config', 'arm.yaml')],
+            condition=IfCondition(LaunchConfiguration('arm')),
             output='screen',
         ),
         Node(
@@ -95,4 +109,8 @@ def generate_launch_description():
         include(
             'anveshika_navigation', 'navigation.launch.py',
             IfCondition(LaunchConfiguration('navigation'))),
+        include(
+            'anveshika_mission', 'mission.launch.py',
+            IfCondition(LaunchConfiguration('mission')),
+            aligned_depth=f'{camera}/aligned_depth_to_color/image_raw'),
     ])

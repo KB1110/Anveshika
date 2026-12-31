@@ -1,0 +1,22 @@
+mission:
+  ros__parameters:
+    # Where to look, as x and y on the map [m]. The map starts where the rover stands when SLAM
+    # starts, with x ahead and y to the left. These are for the simulator's rough_terrain.sdf
+    # with samples:=true, and only roughly right on purpose
+    sample_sites: [2.4, -0.2, 2.7, 0.4]   # x and y of each. One sample is fetched per site
+    container_site: [0.7, 2.7]
+    exit_site: [0.0, 0.0]
+
+    search_radius: 1.5         # if there is nothing to see at a site, look around it as well [m]
+    tries: 3                   # to pick up one sample, or to drop it
+
+    # Distances from the middle of the rover to the middle of the sample or container [m]
+    standoff: 1.2              # the navigator drives this near
+    sample_look: 0.80          # look again from here. Nearer, the camera sees only a part of it
+    container_look: 0.95
+    pick_standing: 0.55        # where the arm reaches it best
+    pick_lying: 0.46           # reaches it here however it points
+    drop: 0.64
+
+    approach_speed: 0.10       # [m/s]
+    turn_speed: 0.4            # [rad/s]

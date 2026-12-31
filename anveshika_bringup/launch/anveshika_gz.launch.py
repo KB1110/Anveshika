@@ -107,6 +107,27 @@ def generate_launch_description():
         output='screen',
     )
 
+    # name, model, x, y, z and roll: on rough_terrain.sdf, some way from the rover. The first
+    # sample stands, the second lies
+    samples = [
+        Node(
+            package='ros_gz_sim',
+            executable='create',
+            name=f'create_{name}',
+            arguments=[
+                '-file', os.path.join(
+                    FindPackageShare(package=bringup_pkg).find(bringup_pkg), 'models', model),
+                '-name', name, '-x', x, '-y', y, '-z', z, '-R', roll],
+            condition=IfCondition(LaunchConfiguration('samples')),
+            output='screen',
+        )
+        for name, model, x, y, z, roll in (
+            ('sample_1', 'red_sample', '2.6', '-0.4', '0.26', '0'),
+            ('sample_2', 'red_sample', '2.9', '0.7', '0.24', '1.5708'),
+            ('container', 'blue_container', '0.5', '2.9', '-0.13', '0'),
+        )
+    ]
+
     start_gazebo_ros_bridge = Node(
         package='ros_gz_bridge',
         executable='parameter_bridge',
@@ -130,6 +151,13 @@ def generate_launch_description():
         output='screen',
     )
 
+    arm_servos = Node(
+        package=bringup_pkg,
+        executable='arm_servos',
+        name='arm_servos',
+        output='screen',
+    )
+
     drive = Node(
         package='anveshika_drive',
         executable='drive_node',
@@ -139,6 +167,21 @@ def generate_launch_description():
             'config',
             'drive.yaml'
         )],
+        output='screen',
+    )
+
+    arm = Node(
+        package='anveshika_arm',
+        executable='arm_node',
+        name='arm',
+        parameters=[
+            os.path.join(
+                FindPackageShare(package='anveshika_arm').find('anveshika_arm'),
+                'config',
+                'arm.yaml'
+            ),
+            {'use_sim_time': use_sim_time},
+        ],
         output='screen',
     )
 
@@ -179,13 +222,22 @@ def generate_launch_description():
                                         description='Runs Gazebo without its GUI if true'
                                         ))
 
+    ld.add_action(DeclareLaunchArgument(name = 'samples',
+                                        default_value='false',
+                                        description='Adds two red samples and the blue container if true'
+                                        ))
+
     ld.add_action(gz_resource_path)
     ld.add_action(robot_publisher_node)
     ld.add_action(gazebo_launch)
     ld.add_action(gazebo_spawn_entity)
+    for sample in samples:
+        ld.add_action(sample)
     ld.add_action(start_gazebo_ros_bridge)
     ld.add_action(imu_orientation_noise)
     ld.add_action(drive)
+    ld.add_action(arm)
+    ld.add_action(arm_servos)
     ld.add_action(rviz2_node)
         
     return ld

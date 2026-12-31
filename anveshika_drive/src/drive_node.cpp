@@ -12,6 +12,7 @@
 
 #include "anveshika_drive/kinematics.hpp"
 #include "anveshika_drive/safety_stop.hpp"
+#include "geometry_msgs/msg/point_stamped.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "geometry_msgs/msg/twist.hpp"
 #include "nav_msgs/msg/occupancy_grid.hpp"
@@ -77,6 +78,7 @@ public:
       declare_parameter("max_ackermann_steer", 45.0) * M_PI / 180,
       declare_parameter("skid_factor", 1.0)),
     terrain_timeout_(declare_parameter("terrain_timeout", 2.0)),
+    target_radius_(declare_parameter("target_radius", 0.5)),
     safety_stop_(declare_safety_settings()),
     tf_(get_clock()),
     tf_listener_(tf_)
@@ -110,6 +112,8 @@ public:
     terrain_subscription_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
       "terrain/cost", rclcpp::QoS(1).transient_local(),
       [this](const nav_msgs::msg::OccupancyGrid & msg) {on_terrain(msg);});
+    target_subscription_ = create_subscription<geometry_msgs::msg::PointStamped>(
+      "drive_target", 10, [this](const geometry_msgs::msg::PointStamped & msg) {on_target(msg);});
   }
 
 private:
@@ -139,6 +143,18 @@ private:
           msg.info.origin.position.y + (cell / msg.info.width + 0.5) * msg.info.resolution);
       }
     }
+  }
+
+  void on_target(const geometry_msgs::msg::PointStamped & msg)
+  {
+    if (msg.header.frame_id != base_frame_) {
+      RCLCPP_WARN_THROTTLE(
+        get_logger(), *get_clock(), WARNING_PERIOD, "drive_target must be in %s",
+        base_frame_.c_str());
+      return;
+    }
+    target_ = {msg.point.x, msg.point.y};
+    target_time_ = rclcpp::Time(msg.header.stamp);
   }
 
   void on_mode(const std_msgs::msg::String & msg)
@@ -258,10 +274,16 @@ private:
       map_to_odom.linear() * Eigen::Vector3d(std::cos(pose_.z()), std::sin(pose_.z()), 0.0);
     const Eigen::Rotation2Dd to_rover(-std::atan2(ahead.y(), ahead.x()));
     const double reach = safety_stop_.reach(max_wheel_speed_);
+    // The rover drives up to its target on purpose
+    const bool has_target =
+      target_time_ && std::abs((*time_ - *target_time_).seconds()) < timeout_;
     for (const Eigen::Vector2d & cell : no_go_) {
       const Eigen::Vector2d offset = cell - position.head<2>();
       if (offset.squaredNorm() < reach * reach) {
-        cells.push_back(to_rover * offset);
+        const Eigen::Vector2d place = to_rover * offset;
+        if (!has_target || (place - target_).norm() > target_radius_) {
+          cells.push_back(place);
+        }
       }
     }
     return cells;
@@ -371,6 +393,7 @@ private:
   const std::string odom_frame_, base_frame_;
   const DriveKinematics kinematics_;
   const double terrain_timeout_;
+  const double target_radius_;
   const SafetyStop safety_stop_;
 
   Mode mode_, requested_mode_;
@@ -390,6 +413,8 @@ private:
   std::optional<rclcpp::Time> terrain_time_;
   std::string terrain_frame_;
   std::vector<Eigen::Vector2d> no_go_;  // centres of the no-go cells
+  Eigen::Vector2d target_;              // what to drive up to, in the rover's frame
+  std::optional<rclcpp::Time> target_time_;
 
   tf2_ros::Buffer tf_;
   tf2_ros::TransformListener tf_listener_;
@@ -402,6 +427,7 @@ private:
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr mode_subscription_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_subscription_;
   rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr terrain_subscription_;
+  rclcpp::Subscription<geometry_msgs::msg::PointStamped>::SharedPtr target_subscription_;
 };
 
 }  // namespace anveshika_drive

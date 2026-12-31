@@ -9,10 +9,12 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 find_package(ament_cmake REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(anveshika_drive REQUIRED)
+find_package(anveshika_interfaces REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(message_filters REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rclcpp_action REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
@@ -27,8 +29,8 @@ target_link_libraries(navigation PUBLIC Eigen3::Eigen anveshika_drive::kinematic
 add_executable(navigator_node src/navigator_node.cpp)
 target_link_libraries(navigator_node navigation)
 ament_target_dependencies(navigator_node
-  geometry_msgs message_filters nav_msgs rclcpp sensor_msgs std_msgs std_srvs tf2_eigen
-  tf2_ros)
+  anveshika_interfaces geometry_msgs message_filters nav_msgs rclcpp rclcpp_action sensor_msgs
+  std_msgs std_srvs tf2_eigen tf2_ros)
 
 install(TARGETS navigator_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})

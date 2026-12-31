@@ -12,10 +12,13 @@
   <depend>eigen</depend>
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
 
+  <exec_depend>anveshika_arm</exec_depend>
   <exec_depend>anveshika_description</exec_depend>
   <exec_depend>anveshika_drive</exec_depend>
   <exec_depend>anveshika_hardware</exec_depend>
+  <exec_depend>anveshika_mission</exec_depend>
   <exec_depend>anveshika_navigation</exec_depend>
   <exec_depend>anveshika_slam</exec_depend>
   <exec_depend>realsense2_camera</exec_depend>

@@ -1,0 +1,37 @@
+<?xml version="1.0" ?>
+<!-- 5 cm wide, 20 cm long, 200 g -->
+<sdf version="1.9">
+  <model name="red_sample">
+    <link name="link">
+      <pose>0 0 0.1 0 0 0</pose>
+      <inertial>
+        <mass>0.2</mass>
+        <inertia>
+          <ixx>0.000698</ixx>
+          <iyy>0.000698</iyy>
+          <izz>0.000063</izz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry><cylinder><radius>0.025</radius><length>0.2</length></cylinder></geometry>
+        <surface>
+          <friction>
+            <bullet>
+              <friction>0.8</friction>
+              <friction2>0.8</friction2>
+              <!-- Otherwise it rolls on for ever -->
+              <rolling_friction>0.01</rolling_friction>
+            </bullet>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="visual">
+        <geometry><cylinder><radius>0.025</radius><length>0.2</length></cylinder></geometry>
+        <material>
+          <ambient>0.8 0.05 0.05 1</ambient>
+          <diffuse>0.8 0.05 0.05 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

@@ -28,6 +28,9 @@ drive:
     safety_stop: true
     safety_margin: 0.25         # distance to keep from no-go ground [m]
     terrain_timeout: 2.0        # also stop if the terrain map stops coming for this long [s]
+    # While something publishes drive_target, such as the container that the rover drives up
+    # to, no-go ground this close to it does not count [m]
+    target_radius: 0.5
     footprint_length: 0.70      # rectangle around the wheels [m]
     footprint_width: 0.47       # [m]
 

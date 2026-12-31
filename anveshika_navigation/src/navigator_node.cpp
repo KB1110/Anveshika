@@ -1,5 +1,7 @@
 // Drives to a goal pose over the terrain map: plans with hybrid A*, follows the path, and
 // plans again as the camera sees more of the ground.
+//
+// Takes goals on the goal_pose topic, or as the ~/drive_to action, which tells how it went.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -7,10 +9,12 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Geometry>
 
+#include "anveshika_interfaces/action/drive_to.hpp"
 #include "anveshika_navigation/hybrid_astar.hpp"
 #include "anveshika_navigation/path_follower.hpp"
 #include "anveshika_navigation/planning_map.hpp"
@@ -23,6 +27,7 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "rclcpp_action/rclcpp_action.hpp"
 #include "sensor_msgs/msg/image.hpp"
 #include "std_msgs/msg/float64.hpp"
 #include "std_msgs/msg/string.hpp"
@@ -80,6 +85,21 @@ public:
       create_publisher<nav_msgs::msg::Path>("plan", rclcpp::QoS(1).transient_local());
     goal_subscription_ = create_subscription<geometry_msgs::msg::PoseStamped>(
       "goal_pose", 1, [this](const geometry_msgs::msg::PoseStamped & msg) {on_goal(msg);});
+    drive_to_server_ = rclcpp_action::create_server<DriveTo>(
+      this, "~/drive_to",
+      [](const rclcpp_action::GoalUUID &, std::shared_ptr<const DriveTo::Goal>) {
+        return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+      },
+      [](const std::shared_ptr<DriveToHandle>) {return rclcpp_action::CancelResponse::ACCEPT;},
+      [this](const std::shared_ptr<DriveToHandle> handle) {
+        if (on_goal(handle->get_goal()->goal)) {
+          drive_to_ = handle;
+        } else {
+          const auto result = std::make_shared<DriveTo::Result>();
+          result->message = "The goal is not valid, or there is no map yet";
+          handle->abort(result);
+        }
+      });
     const auto latched = rclcpp::QoS(1).transient_local().get_rmw_qos_profile();
     cost_subscription_.subscribe(this, "terrain/cost", latched);
     slope_subscription_.subscribe(this, "terrain/slope", latched);
@@ -100,11 +120,14 @@ public:
         std_srvs::srv::Trigger::Response::SharedPtr response) {
         response->success = goal_.has_value();
         response->message = goal_ ? "Cancelled" : "There was no goal";
-        finish("Cancelled");
+        finish(false, "Cancelled");
       });
   }
 
 private:
+  using DriveTo = anveshika_interfaces::action::DriveTo;
+  using DriveToHandle = rclcpp_action::ServerGoalHandle<DriveTo>;
+
   PlannerSettings declare_planner_settings()
   {
     PlannerSettings s;
@@ -150,23 +173,24 @@ private:
     slope_ = slope;
   }
 
-  void on_goal(const geometry_msgs::msg::PoseStamped & msg)
+  bool on_goal(const geometry_msgs::msg::PoseStamped & msg)
   {
     if (!terrain_) {
       RCLCPP_ERROR(get_logger(), "No terrain map yet: start SLAM in 3D mode first");
-      return;
+      return false;
     }
     Eigen::Isometry3d pose;
     tf2::fromMsg(msg.pose, pose);
     if (!pose.matrix().allFinite()) {
       RCLCPP_ERROR(get_logger(), "The goal is not a valid pose");
-      return;
+      return false;
     }
     const auto to_map = transform(terrain_->header.frame_id, msg.header.frame_id);
     if (!to_map) {
       RCLCPP_ERROR(get_logger(), "Do not know where the goal's frame is");
-      return;
+      return false;
     }
+    report(false, "Replaced by another goal");
     goal_ = to_pose(*to_map * pose);
     follower_.follow({});
     has_path_ = false;
@@ -180,12 +204,17 @@ private:
     std_msgs::msg::String mode;
     mode.data = "ackermann";
     mode_publisher_->publish(mode);
+    return true;
   }
 
   /// Odometry sets the pace, so this works the same on simulated and real time.
   void on_odometry(const nav_msgs::msg::Odometry & msg)
   {
     if (!goal_) {
+      return;
+    }
+    if (drive_to_ && drive_to_->is_canceling()) {
+      finish(false, "Cancelled");
       return;
     }
     const auto to_map = transform(terrain_->header.frame_id, msg.header.frame_id);
@@ -211,20 +240,25 @@ private:
     const Command command = follower_.update(pose);
     if (follower_.state() == PathFollower::State::FINISHED && has_path_) {
       finish(
-        std::abs(wrap(pose.yaw - goal_->yaw)) < MAX_HEADING_ERROR ? "Reached the goal" :
+        true, std::abs(wrap(pose.yaw - goal_->yaw)) < MAX_HEADING_ERROR ? "Reached the goal" :
         "Reached the goal, but there is no room to turn to its heading");
       return;
     }
     watch_progress(pose, rover.linear(), msg);
     if (goal_) {
       publish(has_path_ ? command : Command());
+      if (drive_to_) {
+        const auto feedback = std::make_shared<DriveTo::Feedback>();
+        feedback->distance = (goal_->position - pose.position).norm();
+        drive_to_->publish_feedback(feedback);
+      }
     }
   }
 
   void make_plan(const Pose & pose)
   {
     if ((goal_->position - pose.position).norm() > max_goal_distance_) {
-      finish("Giving up: the goal is too far away");
+      finish(false, "Giving up: the goal is too far away");
       return;
     }
     planner_.set_max_climb(get_parameter("max_climb").as_double());
@@ -256,7 +290,7 @@ private:
       has_path_ = false;
       follower_.follow({});
       if (++failures_ >= MAX_FAILURES) {
-        finish("Giving up: there is no safe path to the goal");
+        finish(false, "Giving up: there is no safe path to the goal");
       }
     }
   }
@@ -321,7 +355,7 @@ private:
   void start_afresh()
   {
     if (++times_stuck_ >= MAX_TIMES_STUCK) {
-      finish("Giving up: stuck");
+      finish(false, "Giving up: stuck");
       return;
     }
     has_path_ = false;
@@ -338,7 +372,26 @@ private:
     blind_climb_detector_.reset();
   }
 
-  void finish(const std::string & reason)
+  /// Tell whoever asked for the goal by the action how it went.
+  void report(bool success, const std::string & message)
+  {
+    const auto handle = std::exchange(drive_to_, nullptr);
+    if (!handle) {
+      return;
+    }
+    const auto result = std::make_shared<DriveTo::Result>();
+    result->success = success;
+    result->message = message;
+    if (handle->is_canceling()) {
+      handle->canceled(result);
+    } else if (success) {
+      handle->succeed(result);
+    } else {
+      handle->abort(result);
+    }
+  }
+
+  void finish(bool success, const std::string & reason)
   {
     if (!goal_) {
       return;
@@ -348,6 +401,7 @@ private:
     has_path_ = false;
     publish(Command());
     publish(std::vector<PathPoint>());
+    report(success, reason);
   }
 
   std::optional<Eigen::Isometry3d> transform(const std::string & to, const std::string & from)
@@ -450,6 +504,8 @@ private:
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr grip_subscription_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr camera_subscription_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr cancel_service_;
+  rclcpp_action::Server<DriveTo>::SharedPtr drive_to_server_;
+  std::shared_ptr<DriveToHandle> drive_to_;  // while driving to a goal from the action
 };
 
 }  // namespace anveshika_navigation

@@ -150,3 +150,35 @@
   ros_type_name: "std_msgs/msg/Float64"
   gz_type_name: "gz.msgs.Double"
   direction: ROS_TO_GZ
+
+# arm joint speeds from arm_servos
+- ros_topic_name: "arm/base/speed"
+  gz_topic_name: "arm/base/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "arm/shoulder/speed"
+  gz_topic_name: "arm/shoulder/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "arm/elbow/speed"
+  gz_topic_name: "arm/elbow/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "arm/wrist_pitch/speed"
+  gz_topic_name: "arm/wrist_pitch/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "arm/wrist_roll/speed"
+  gz_topic_name: "arm/wrist_roll/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
+- ros_topic_name: "arm/claw/speed"
+  gz_topic_name: "arm/claw/speed"
+  ros_type_name: "std_msgs/msg/Float64"
+  gz_type_name: "gz.msgs.Double"
+  direction: ROS_TO_GZ
