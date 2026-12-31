@@ -6,6 +6,7 @@
 // Numbers are little-endian, as both processors store them.
 //
 // Wheel order: front left, back left, front right, back right, as in anveshika_drive.
+// Arm order: base, shoulder, elbow, wrist roll, wrist pitch, claw, with the angles of arm.xacro.
 #ifndef ANVESHIKA_HARDWARE__PROTOCOL_HPP_
 #define ANVESHIKA_HARDWARE__PROTOCOL_HPP_
 
@@ -18,6 +19,7 @@ namespace anveshika_hardware
 
 constexpr uint32_t BAUD = 230400;
 constexpr int WHEEL_COUNT = 4;
+constexpr int ARM_COUNT = 6;
 constexpr float ROLLED_UNIT = 1e-4f;  // [rad]
 
 #pragma pack(push, 1)
@@ -30,6 +32,13 @@ struct Command
   float steer[WHEEL_COUNT];  // [rad], positive is to the left
 };
 
+/// Jetson to STM32, 50 times a second. The arm holds still when these stop coming.
+struct ArmCommand
+{
+  static constexpr uint8_t TYPE = 5;
+  float angle[ARM_COUNT];  // [rad]
+};
+
 /// STM32 to Jetson, 50 times a second.
 struct State
 {
@@ -40,12 +49,14 @@ struct State
     STALLED = 2,          // stopped, because a wheel did not turn at high throttle
     NO_MOTOR_DRIVER = 4,  // the PWM driver does not answer
     NO_IMU = 8,           // the IMU does not answer
+    ARM_OFF = 16,         // the arm's servos get no pulses, as no command for them has come yet
   };
   uint32_t time;               // since the STM32 started [us]; wraps around
   int32_t rolled[WHEEL_COUNT];  // total angle [ROLLED_UNIT]; wraps around
   float speed[WHEEL_COUNT];     // measured [rad/s]
   float throttle[WHEEL_COUNT];  // -1 to 1
   float steer[WHEEL_COUNT];     // what the servos are told now, not measured [rad]
+  float arm[ARM_COUNT];         // the same for the arm [rad]
   uint8_t flags;
 };
 
@@ -82,7 +93,7 @@ constexpr size_t MAX_CONTENTS = sizeof(State);  // the largest message
 constexpr size_t MAX_RAW = 1 + MAX_CONTENTS + 2;
 constexpr size_t MAX_FRAME = MAX_RAW + 2;
 static_assert(sizeof(Command) <= MAX_CONTENTS && sizeof(Imu) <= MAX_CONTENTS, "too large");
-static_assert(sizeof(Batteries) <= MAX_CONTENTS && MAX_RAW < 254, "too large");
+static_assert(sizeof(ArmCommand) <= MAX_CONTENTS && sizeof(Batteries) <= MAX_CONTENTS && MAX_RAW < 254, "too large");
 
 /// CRC-16/CCITT-FALSE
 inline uint16_t crc16(const uint8_t * data, size_t size)

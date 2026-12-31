@@ -48,6 +48,20 @@ constexpr float DRIVE_RANGE = 500;       // [us]: 1000 to 2000
 constexpr float DRIVE_DEAD_BAND = 50;
 constexpr float DRIVE_DIRECTION[WHEEL_COUNT] = {1, 1, 1, 1};  // 1 or -1
 
+// --- Arm: base, shoulder, elbow, wrist roll, wrist pitch, claw ---
+// Channels and angles from the old arm.py, where 500 to 2500 us were 0 to 180 degrees. Only the
+// shoulder's servo is turned by 20 degrees on its shaft since then, to reach the ground: the upper
+// arm is upright at 110 degrees instead of 90, and leans forward to 20 degrees below level at 0
+using anveshika_hardware::ARM_COUNT;
+constexpr uint8_t ARM_CHANNEL[ARM_COUNT] = {8, 9, 10, 11, 12, 13};
+// The pulse where a joint is at 0 in arm.xacro: ahead, upright, straight. For the claw: just
+// touching a sample. It was open at 50 degrees (0.55 rad here) and closed at 130 (-0.2 rad)
+constexpr float ARM_ZERO[ARM_COUNT] = {1500, 1722, 500, 1500, 1500, 1707};  // [us]
+// Negative if a longer pulse turns the joint the negative way: shoulder back, hand up, claw shut
+constexpr float ARM_SCALE[ARM_COUNT] = {  // [us/rad]
+  STEER_SCALE, -STEER_SCALE, STEER_SCALE, STEER_SCALE, -STEER_SCALE, -1185};
+constexpr float ARM_MIN = 500, ARM_MAX = 2500;  // [us]
+
 // --- Wheel encoders: A and B outputs, each pair on one timer ---
 // Power them with 5 V, not more: their outputs go up to their supply, and these pins take 5 V
 struct EncoderPins

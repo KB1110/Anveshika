@@ -22,6 +22,7 @@
 #include <string>
 #include <thread>
 
+#include "anveshika_hardware/arm_control.hpp"
 #include "anveshika_hardware/protocol.hpp"
 #include "anveshika_hardware/wheel_control.hpp"
 
@@ -127,6 +128,7 @@ int main(int argc, char ** argv)
     };
 
   WheelControl control{ControlSettings{}};
+  ArmControl arm{ArmSettings{}};
   BatteryGauge gauges[2] = {{10.5f, 12.6f}, {10.5f, 12.6f}};
   FrameReader reader;
   constexpr auto STEP = std::chrono::milliseconds(10);
@@ -148,8 +150,14 @@ int main(int argc, char ** argv)
     for (ssize_t i = 0; i < received; ++i) {
       maybe_damage(bytes[i]);
       Command command;
-      if (reader.read(bytes[i]) && reader.get(command)) {
+      ArmCommand arm_command;
+      if (!reader.read(bytes[i])) {
+        continue;
+      }
+      if (reader.get(command)) {
         control.on_command(command, milliseconds);
+      } else if (reader.get(arm_command)) {
+        arm.on_command(arm_command, milliseconds);
       }
     }
 
@@ -159,6 +167,7 @@ int main(int argc, char ** argv)
       speeds[i] = motors[i].speed;
     }
     control.step(speeds, DT, milliseconds);
+    arm.step(DT, milliseconds);
 
     Imu imu{};
     imu.time = time;
@@ -170,7 +179,8 @@ int main(int argc, char ** argv)
     if (count % 2 == 0) {
       State state{};
       state.time = time;
-      state.flags = control.flags();
+      state.flags = control.flags() | arm.flags();
+      std::copy(std::begin(arm.angle()), std::end(arm.angle()), state.arm);
       for (int i = 0; i < WHEEL_COUNT; ++i) {
         state.rolled[i] = static_cast<int32_t>(std::lround(motors[i].rolled / ROLLED_UNIT));
         state.speed[i] = speeds[i];

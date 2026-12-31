@@ -29,6 +29,7 @@ install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_arm_control test/test_arm_control.cpp)
   ament_add_gtest(test_protocol test/test_protocol.cpp)
   ament_add_gtest(test_wheel_control test/test_wheel_control.cpp)
   ament_add_gtest(test_stm32_clock test/test_stm32_clock.cpp)

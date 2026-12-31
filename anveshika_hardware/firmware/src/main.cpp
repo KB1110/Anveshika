@@ -1,9 +1,10 @@
-// Firmware of the rover's STM32: drives the wheels as the Jetson commands, and reports the
-// wheel encoders, IMU and batteries. What to do is decided in wheel_control.hpp, how the rover
-// is wired is in board.hpp.
+// Firmware of the rover's STM32: drives the wheels and moves the arm as the Jetson commands, and
+// reports the wheel encoders, IMU and batteries. What to do is decided in wheel_control.hpp and
+// arm_control.hpp, how the rover is wired is in board.hpp.
 #include <Arduino.h>
 #include <IWatchdog.h>
 
+#include "anveshika_hardware/arm_control.hpp"
 #include "anveshika_hardware/protocol.hpp"
 #include "anveshika_hardware/wheel_control.hpp"
 #include "board.hpp"
@@ -20,6 +21,7 @@ constexpr int RETRY = 100;             // periods between tries to start a chip
 Uart jetson(board::JETSON_RX, board::JETSON_TX);
 FrameReader reader;
 WheelControl control{ControlSettings{}};
+ArmControl arm{ArmSettings{}};
 PwmDriver pwm;
 Bno055 bno055;
 Encoder encoders[WHEEL_COUNT];
@@ -42,9 +44,9 @@ void send(const Message & message)
 
 float read_volts(uint32_t pin) {return analogRead(pin) * 3.3f / 4095;}
 
-void drive_wheels()
+void send_pulses()
 {
-  float pulses[8];
+  float pulses[PwmDriver::CHANNEL_COUNT]{};
   for (int i = 0; i < WHEEL_COUNT; ++i) {
     const float steer = board::STEER_CENTRE[i] +
       board::STEER_DIRECTION[i] * board::STEER_SCALE * control.steer()[i];
@@ -52,6 +54,10 @@ void drive_wheels()
     pulses[board::DRIVE_CHANNEL[i]] = drive_pulse(
       board::DRIVE_DIRECTION[i] * control.throttle()[i],
       board::DRIVE_STOP, board::DRIVE_RANGE, board::DRIVE_DEAD_BAND);
+  }
+  for (int i = 0; i < ARM_COUNT && arm.started(); ++i) {
+    pulses[board::ARM_CHANNEL[i]] = servo_pulse(
+      arm.angle()[i], board::ARM_ZERO[i], board::ARM_SCALE[i], board::ARM_MIN, board::ARM_MAX);
   }
   if (!pwm_works && count % RETRY == 0) {
     start_i2c();
@@ -88,7 +94,8 @@ void send_state()
     state.throttle[i] = control.throttle()[i];
     state.steer[i] = control.steer()[i];
   }
-  state.flags = control.flags() | (pwm_works ? 0 : State::NO_MOTOR_DRIVER) |
+  memcpy(state.arm, arm.angle(), sizeof(state.arm));
+  state.flags = control.flags() | arm.flags() | (pwm_works ? 0 : State::NO_MOTOR_DRIVER) |
     (imu_works ? 0 : State::NO_IMU);
   send(state);
 }
@@ -130,8 +137,14 @@ void loop()
 {
   while (jetson.available()) {
     Command command;
-    if (reader.read(jetson.read()) && reader.get(command)) {
+    ArmCommand arm_command;
+    if (!reader.read(jetson.read())) {
+      continue;
+    }
+    if (reader.get(command)) {
       control.on_command(command, millis());
+    } else if (reader.get(arm_command)) {
+      arm.on_command(arm_command, millis());
     }
   }
   if (static_cast<int32_t>(micros() - next_period) < 0) {
@@ -154,7 +167,8 @@ void loop()
     speed[i] += SPEED_SMOOTHING * (encoders[i].turned() / dt - speed[i]);
   }
   control.step(speed, dt, millis());
-  drive_wheels();
+  arm.step(dt, millis());
+  send_pulses();
   send_imu();
   if (count % 2 == 0) {
     send_state();

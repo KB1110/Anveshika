@@ -1,4 +1,4 @@
-// Connects ROS to the STM32 that runs the wheels, IMU and batteries. It has the same topics as
+// Connects ROS to the STM32 that runs the wheels, arm, IMU and batteries. It has the same topics as
 // the simulator, so everything else works the same on the real rover.
 #include <algorithm>
 #include <array>
@@ -40,6 +40,12 @@ constexpr std::array<const char *, WHEEL_COUNT> STEER_JOINTS{
   "left_bogie_back_left_motor_mount_joint",
   "right_bogie_front_right_motor_mount_joint",
   "right_bogie_back_right_motor_mount_joint"};
+constexpr std::array<const char *, ARM_COUNT> ARM_SERVOS{
+  "base", "shoulder", "elbow", "wrist_roll", "wrist_pitch", "claw"};
+// One servo moves both fingers: the right one mimics the left one
+constexpr std::array<const char *, ARM_COUNT> ARM_JOINTS{
+  "arm_base_joint", "arm_shoulder_joint", "arm_elbow_joint", "arm_wrist_roll_joint",
+  "arm_wrist_pitch_joint", "arm_left_finger_joint"};
 // The rocker arms have no sensors, so show them level
 constexpr std::array<const char *, 2> ROCKER_JOINTS{
   "base_left_bogie_joint", "base_right_bogie_joint"};
@@ -84,6 +90,7 @@ public:
     for (const std::string wheel : WHEELS) {
       joint_msg_.name.push_back(wheel + "_wheel_joint");
     }
+    joint_msg_.name.insert(joint_msg_.name.end(), ARM_JOINTS.begin(), ARM_JOINTS.end());
     joint_msg_.name.insert(joint_msg_.name.end(), ROCKER_JOINTS.begin(), ROCKER_JOINTS.end());
     joint_msg_.position.assign(joint_msg_.name.size(), 0.0);
     joint_msg_.velocity.assign(joint_msg_.name.size(), 0.0);
@@ -100,8 +107,11 @@ public:
 
     for (int i = 0; i < WHEEL_COUNT; ++i) {
       const std::string wheel = std::string("drive/") + WHEELS[i];
-      subscribe(wheel + "/speed", i, command_.speed[i]);
-      subscribe(wheel + "/steer", WHEEL_COUNT + i, command_.steer[i]);
+      subscribe(wheel + "/speed", wheels_, i, command_.speed[i]);
+      subscribe(wheel + "/steer", wheels_, WHEEL_COUNT + i, command_.steer[i]);
+    }
+    for (int i = 0; i < ARM_COUNT; ++i) {
+      subscribe(std::string("arm/") + ARM_SERVOS[i], arm_, i, arm_command_.angle[i]);
     }
     read_timer_ = create_wall_timer(5ms, [this] {read();});
     send_timer_ = create_wall_timer(10ms, [this] {send();});
@@ -109,31 +119,48 @@ public:
   }
 
 private:
-  void subscribe(const std::string & topic, int index, float & value)
+  /// Topics that make up one message for the STM32.
+  template<size_t COUNT>
+  struct Inputs
   {
-    subscriptions_[index] = create_subscription<std_msgs::msg::Float64>(
-      topic, 10, [this, index, &value](const std_msgs::msg::Float64 & msg) {
+    std::array<std::optional<rclcpp::Time>, COUNT> received;
+    std::array<rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr, COUNT> subscriptions;
+    bool changed = false;
+  };
+
+  template<size_t COUNT>
+  void subscribe(const std::string & topic, Inputs<COUNT> & inputs, int index, float & value)
+  {
+    inputs.subscriptions[index] = create_subscription<std_msgs::msg::Float64>(
+      topic, 10, [this, &inputs, index, &value](const std_msgs::msg::Float64 & msg) {
         value = msg.data;
-        received_[index] = steady_.now();
-        changed_ = true;
+        inputs.received[index] = steady_.now();
+        inputs.changed = true;
       });
   }
 
-  /// Pass the latest commands on. If any of them stops coming, the STM32 gets nothing either,
-  /// and stops the wheels.
   void send()
   {
-    if (!changed_ || !port_.is_open()) {
+    send(wheels_, command_);
+    send(arm_, arm_command_);
+  }
+
+  /// Pass the latest commands on. If any of them stops coming, the STM32 gets nothing either,
+  /// and stops the wheels, or holds the arm still.
+  template<size_t COUNT, typename Message>
+  void send(Inputs<COUNT> & inputs, const Message & message)
+  {
+    if (!inputs.changed || !port_.is_open()) {
       return;
     }
-    for (const auto & time : received_) {
+    for (const auto & time : inputs.received) {
       if (!time || (steady_.now() - *time).seconds() > COMMAND_LIFETIME) {
         return;
       }
     }
-    changed_ = false;
+    inputs.changed = false;
     uint8_t frame[MAX_FRAME];
-    const size_t size = write_frame(command_, frame);
+    const size_t size = write_frame(message, frame);
     if (!port_.write(frame, size)) {
       RCLCPP_WARN_THROTTLE(
         get_logger(), steady_, WARNING_PERIOD, "Could not send a command to the STM32");
@@ -234,6 +261,9 @@ private:
       joint_msg_.velocity[WHEEL_COUNT + i] = state.speed[i];
       // The torque is not known, so this is the throttle, -1 to 1. Useful for tuning
       joint_msg_.effort[WHEEL_COUNT + i] = state.throttle[i];
+    }
+    for (int i = 0; i < ARM_COUNT; ++i) {
+      joint_msg_.position[2 * WHEEL_COUNT + i] = state.arm[i];
     }
     rolled_.emplace();
     std::copy(std::begin(state.rolled), std::end(state.rolled), rolled_->begin());
@@ -359,6 +389,7 @@ private:
         "motors", !stalled && !no_driver, no_driver ? "PWM driver does not answer" :
         stalled ? "stopped, a wheel is blocked" :
         flags_ & State::NO_COMMAND ? "stopped, no commands" : "running");
+      add("arm", !no_driver, flags_ & State::ARM_OFF ? "off, no commands yet" : "on");
       const bool imu_ok = !(flags_ & State::NO_IMU);
       auto & imu = add("IMU", imu_ok, imu_ok ? "running" : "does not answer");
       if (calibration_) {  // 0 to 3 each
@@ -397,8 +428,9 @@ private:
   std::optional<rclcpp::Time> tried_, state_time_;  // last try to open the port, last state
 
   Command command_{};
-  std::array<std::optional<rclcpp::Time>, 2 * WHEEL_COUNT> received_;
-  bool changed_ = false;
+  ArmCommand arm_command_{};
+  Inputs<2 * WHEEL_COUNT> wheels_;
+  Inputs<ARM_COUNT> arm_;
 
   uint8_t flags_ = 0;
   std::optional<uint8_t> calibration_;
@@ -416,8 +448,6 @@ private:
   rclcpp::Publisher<sensor_msgs::msg::MagneticField>::SharedPtr mag_publisher_;
   std::array<rclcpp::Publisher<BatteryState>::SharedPtr, 2> battery_publishers_;
   rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diagnostics_publisher_;
-  std::array<rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr, 2 * WHEEL_COUNT>
-  subscriptions_;
   rclcpp::TimerBase::SharedPtr read_timer_, send_timer_, diagnostics_timer_;
 };
 

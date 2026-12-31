@@ -69,25 +69,34 @@ public:
     return answered;
   }
 
-  /// Set the pulse lengths [us] of channels 0 to 7.
-  bool write(const float (& pulses)[8])
+  static constexpr int CHANNEL_COUNT = 16;
+
+  /// Set the pulse lengths of all channels [us], 0 for none.
+  bool write(const float (& pulses)[CHANNEL_COUNT])
   {
-    uint8_t data[32];
-    for (int i = 0; i < 8; ++i) {
-      const uint16_t end = lroundf(pulses[i] * 1e-6f * board::PWM_CLOCK / DIVIDER);
-      data[4 * i] = data[4 * i + 1] = 0;
-      data[4 * i + 2] = end & 0xFF;
-      data[4 * i + 3] = end >> 8;
+    // In parts of four channels, to fit the I2C buffer
+    for (int first = 0; first < CHANNEL_COUNT; first += 4) {
+      uint8_t data[16];
+      for (int i = 0; i < 4; ++i) {
+        const float pulse = pulses[first + i];
+        const uint16_t end =
+          pulse > 0.0f ? lroundf(pulse * 1e-6f * board::PWM_CLOCK / DIVIDER) : ALWAYS_OFF;
+        data[4 * i] = data[4 * i + 1] = 0;
+        data[4 * i + 2] = end & 0xFF;
+        data[4 * i + 3] = end >> 8;
+      }
+      if (!write_registers(board::PWM_ADDRESS, OUTPUT_0 + 4 * first, data, sizeof(data))) {
+        return false;
+      }
     }
-    // In two parts, to fit the I2C buffer
-    return write_registers(board::PWM_ADDRESS, OUTPUT_0, data, 16) &&
-           write_registers(board::PWM_ADDRESS, OUTPUT_0 + 16, data + 16, 16);
+    return true;
   }
 
 private:
   // 4096 steps of the divided clock make one period, 50 times a second
   static constexpr uint8_t DIVIDER = board::PWM_CLOCK / (4096 * 50) + 0.5f;
   static constexpr uint8_t MODE1 = 0x00, OUTPUT_0 = 0x06, ALL_OUTPUTS = 0xFA, PRESCALE = 0xFE;
+  static constexpr uint16_t ALWAYS_OFF = 0x1000;
   static constexpr uint8_t SLEEP = 0x10, AUTO_INCREMENT = 0x20;
 };
 
